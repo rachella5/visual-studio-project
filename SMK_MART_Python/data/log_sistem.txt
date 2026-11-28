@@ -5,3 +5,4 @@
 [22-11-2026 07:36:16] [blackwood] Akun blackwood dinonaktifkan otomatis (3x gagal login)
 [22-11-2026 07:37:32] [admin] Akun admin dinonaktifkan otomatis (3x gagal login)
 [23-11-2026 07:47:37] (tyaa) Akun tyaa dinonaktifkan otomatis (3x gagal login)
+[28-11-2026 11:23:50] (blackwood) Akun blackwood dinonaktifkan otomatis (3x gagal login)

@@ -7,6 +7,7 @@ from datetime import datetime, timedelta
 import copy
 import getpass
 import shutil
+import textwrap
 
 LOKASI_SCRIPT_INI = Path(__file__).resolve().parent                                            
 BASE_DIR = LOKASI_SCRIPT_INI / "SMK_MART_Python"
@@ -30,6 +31,7 @@ FILE_DETAIL = DATA_DIR / "detail_transaksi.txt"
 FILE_MASUK = DATA_DIR / "barang_masuk.txt"
 FILE_KELUAR = DATA_DIR / "barang_keluar.txt"
 FILE_LOG = DATA_DIR / "log_aktivitas.txt"
+FILE_RETUR = DATA_DIR / "retur.txt"
 
 data_barang = {}
 data_kategori = {}
@@ -252,7 +254,7 @@ def pilih_kategori_valid(izin_tambah=True):
 def muat_data():
     global data_barang, data_pengguna, list_riwayat_stok, data_kategori
     
-    for file_txt in (FILE_PENGGUNA, FILE_BARANG, FILE_KATEGORI, FILE_TRANSAKSI, FILE_DETAIL, FILE_MASUK, FILE_KELUAR, FILE_LOG):
+    for file_txt in (FILE_PENGGUNA, FILE_BARANG, FILE_KATEGORI, FILE_TRANSAKSI, FILE_DETAIL, FILE_MASUK, FILE_KELUAR, FILE_LOG, FILE_RETUR):
         if not file_txt.exists():
             file_txt.write_text("", encoding="utf-8")
 
@@ -285,7 +287,7 @@ def muat_data():
             if len(kolom) < 5:
                 continue
             username_data, password_data, nama_data, role_data, status_data = kolom[:5]
-            username_data =  username_data.lstrip("\ufeff").strip()
+            username_data =  username_data.lstrip("\ufeff").strip().lower()
             tanggal_tambah = kolom[5] if len(kolom) > 5 else datetime.now().strftime("%d-%m-%Y %H:%M:%S")
             tanggal_ubah = kolom[6] if len(kolom) > 6 else "-"
             tanggal_hapus = kolom[7] if len(kolom) > 7 else "-"
@@ -2681,6 +2683,17 @@ def cetak_ulang_struk():
     else:
         print("⚠️ [ERROR] Nomor transaksi tidak ditemukan.")
 
+def catat_file_retur(nomor_trx, petugas, id_barang, nama_barang, qty_retur, uang_kembali, alasan_retur):
+    id_retur = buat_id_file_otomatis(FILE_RETUR, "RTR")
+    sekarang = datetime.now()
+    baris = (
+        f"{id_retur}|{nomor_trx}|{sekarang.strftime('%Y-%m-%d')}|{sekarang.strftime('%H:%M:%S')}|"
+        f"{petugas}|{id_barang}|{nama_barang}|{qty_retur}|{int(uang_kembali)}|{alasan_retur}\n"
+    )
+    with FILE_RETUR.open("a", encoding="utf-8") as file_retur:
+        file_retur.write(baris)
+
+
 def retur_penjualan(id_login):
     lebar = 76
     print("\n" + "=" * lebar)
@@ -2692,20 +2705,33 @@ def retur_penjualan(id_login):
         return
 
     riwayat_transaksi()
-    nomor = input_wajib("Masukkan Nomor Transaksi yang diretur (contoh: TRX001): ").upper()
-
-    transaksi = next((t for t in data_barang["transaksi"] if t["nomor"] == nomor), None)
-    if not transaksi:
-        print(f"⚠️[ERROR] Transaksi '{nomor}' tidak ditemukan.")
+    nomor = input_wajib("Masukkan Nomor Transaksi yang diretur (contoh: TRX001, 0 untuk batal): ").upper()
+    if nomor == "0":
+        print("❗[INFO] Retur penjualan dibatalkan.")
         return
 
-    if not transaksi.get("item"):
-        print("⚠️[ERROR] Transaksi ini tidak memiliki detail item.")
+    transaksi = next((t for t in data_barang["transaksi"] if t["nomor"] == nomor), None)
+    if not transaksi or not transaksi.get("item"):
+        print("⚠️[ERROR] Transaksi tidak ditemukan atau tidak memiliki detail item.")
+        return
+
+    tanggal_transaksi_teks = transaksi["tanggal"].split(" ")[0].strip()
+    format_tanggal = "%Y-%m-%d" if len(tanggal_transaksi_teks.split("-")[0]) == 4 else "%d-%m-%Y"
+    tanggal_transaksi = datetime.strptime(tanggal_transaksi_teks, format_tanggal).date()
+    selisih_hari = (datetime.now().date() - tanggal_transaksi).days
+
+    if selisih_hari > 3:
+        print(f"⚠️[RETUR DITOLAK] Transaksi {nomor} sudah lewat batas waktu retur ({selisih_hari} hari lalu, maksimal 3 hari).")
         return
 
     print("\n--- ITEM DALAM TRANSAKSI ---")
     for idx, item in enumerate(transaksi["item"], start=1):
         print(f"{idx}. [{item['id_barang']}] {item['nama_barang']} | Qty: {item['jumlah']} | Harga: {rupiah(item['harga'])} | Subtotal: {rupiah(item['subtotal'])}")
+    print(f"Total Transaksi Saat Ini: {rupiah(transaksi['total'])}")
+
+    if not konfirmasi_default(f"Lanjutkan proses retur untuk transaksi {nomor}?"):
+        print("❗[INFO] Retur penjualan dibatalkan.")
+        return
 
     print("\nPilih jenis retur:")
     print("1. Retur Sebagian Item")
@@ -2719,14 +2745,42 @@ def retur_penjualan(id_login):
 
     petugas = data_pengguna["pengguna"][id_login]["username"]
     role_petugas = data_pengguna["pengguna"][id_login]["role"]
-    alasan_retur = input_wajib("Alasan retur dari pembeli: ")
+
+    print("\nPilih kondisi / waktu kerusakan barang:")
+    print("1. Rusak / Cacat Sejak Dibeli (Bawaan Pabrik / Toko)")
+    print("2. Kemasan Bocor / Kadaluarsa Saat Dibuka")
+    print("3. Rusak Setelah Dibawa Pulang / Kelalaian Pembeli")
+    print("0. Batal")
+    pilihan_kondisi = input("Pilihan kondisi (0-3): ").strip()
+
+    if pilihan_kondisi == "0":
+        print("❗[INFO] Retur penjualan dibatalkan.")
+        return
+    elif pilihan_kondisi == "3":
+        catat_log(role_petugas, f"RETUR DITOLAK {nomor} | Rusak setelah dibawa pulang", petugas)
+        print("⚠️[RETUR DITOLAK] Barang dalam kondisi baik saat dibeli di toko dan rusak setelah dibawa pulang tidak dapat diretur.")
+        return
+    elif pilihan_kondisi == "1":
+        kategori_kerusakan = "Rusak / Cacat Sejak Dibeli (Bawaan Pabrik / Toko)"
+    elif pilihan_kondisi == "2":
+        kategori_kerusakan = "Kemasan Bocor / Kadaluarsa Saat Dibuka"
+    else:
+        print("⚠️[ERROR] Pilihan kondisi tidak valid.")
+        return
+
+    keterangan_tambahan = input_wajib("Alasan retur dari pembeli: ")
+    alasan_retur = f"{kategori_kerusakan} - {keterangan_tambahan}"
 
     if jenis_retur == "2":
-        if not konfirmasi_default(f"Yakin retur SELURUH transaksi {nomor} dan kembalikan semua stok?"):
+        total_refund = transaksi["total"]
+        if not konfirmasi_default(
+            f"Konfirmasi retur SELURUH transaksi {nomor} & kembalikan dana {rupiah(total_refund)}?"
+        ):
+            print("❗[INFO] Retur penjualan dibatalkan.")
             return
 
-        total_refund = transaksi["total"]
-        for item in transaksi["item"]:
+        item_diretur = list(transaksi["item"])
+        for item in item_diretur:
             id_barang = item["id_barang"]
             jumlah = int(item["jumlah"])
             if id_barang in data_barang["barang"]:
@@ -2744,6 +2798,8 @@ def retur_penjualan(id_login):
         data_barang["transaksi"].remove(transaksi)
         if simpan_data():
             catat_log(role_petugas, f"RETUR PENUH {nomor} | Refund: {rupiah(total_refund)} | Alasan: {alasan_retur}", petugas)
+            for item in item_diretur:
+                catat_file_retur(nomor, petugas, item["id_barang"], item["nama_barang"], item["jumlah"], item["subtotal"], alasan_retur)
             print(f"✅[SUKSES] Seluruh transaksi {nomor} diretur. Stok dikembalikan & uang kembali: {rupiah(total_refund)}.")
 
     elif jenis_retur == "1":
@@ -2759,24 +2815,35 @@ def retur_penjualan(id_login):
             print(f"⚠️[ERROR] Jumlah retur tidak boleh melebihi jumlah beli ({maks_qty}).")
             return
 
-        if not konfirmasi_default(f"Konfirmasi retur {qty_retur} unit '{item_target['nama_barang']}' dari {nomor}?"):
+        # Hitung estimasi dana kembali terlebih dahulu untuk ditampilkan pada konfirmasi Y/t
+        total_lama = int(transaksi["total"])
+        if qty_retur == maks_qty and len(transaksi["item"]) == 1:
+            uang_kembali_estimasi = total_lama
+        else:
+            subtotal_simulasi = sum(int(i["subtotal"]) for i in transaksi["item"]) - (qty_retur * int(item_target["harga"]))
+            tarif_ppn = int(transaksi.get("tarif_ppn", 0))
+            ppn_simulasi = (subtotal_simulasi * tarif_ppn + 50) // 100 if tarif_ppn > 0 else 0
+            uang_kembali_estimasi = max(0, total_lama - (subtotal_simulasi + ppn_simulasi))
+
+        if not konfirmasi_default(
+            f"Konfirmasi retur {qty_retur} unit '{item_target['nama_barang']}' dari {nomor} (Dana kembali: {rupiah(uang_kembali_estimasi)})?"
+        ):
+            print("❗[INFO] Retur penjualan dibatalkan.")
             return
 
-        # Kembalikan stok barang
+        nama_barang_retur = item_target["nama_barang"]
         if id_barang_retur in data_barang["barang"]:
             stok_awal = int(data_barang["barang"][id_barang_retur]["stok"])
             data_barang["barang"][id_barang_retur]["stok"] = stok_awal + qty_retur
             list_riwayat_stok.append({
                 "id_barang": id_barang_retur,
-                "nama_barang": item_target["nama_barang"],
+                "nama_barang": nama_barang_retur,
                 "jenis": f"Retur Sebagian ({nomor})",
                 "jumlah": qty_retur,
                 "stok_sebelum": stok_awal,
                 "stok_sesudah": stok_awal + qty_retur
             })
 
-        # Hitung pengurangan transaksi & PPN proporsional
-        total_lama = int(transaksi["total"])
         if qty_retur == maks_qty:
             transaksi["item"].remove(item_target)
         else:
@@ -2791,7 +2858,7 @@ def retur_penjualan(id_login):
         else:
             subtotal_baru = sum(int(i["subtotal"]) for i in transaksi["item"])
             tarif_ppn = int(transaksi.get("tarif_ppn", 0))
-            ppn_baru = (subtotal_baru * tarif_ppn + 50) // 100 if tarif_ppn > 0 else 0                       
+            ppn_baru = (subtotal_baru * tarif_ppn + 50) // 100 if tarif_ppn > 0 else 0
             total_baru = subtotal_baru + ppn_baru
             uang_kembali = max(0, total_lama - total_baru)
 
@@ -2803,49 +2870,156 @@ def retur_penjualan(id_login):
 
         if simpan_data():
             catat_log(role_petugas, f"RETUR SEBAGIAN {nomor} {id_barang_retur} ({qty_retur} unit) | Refund: {rupiah(uang_kembali)} | Alasan: {alasan_retur}", petugas)
-            print(f"✅[SUKSES] Retur {qty_retur} unit '{item_target['nama_barang']}' berhasil.")
+            catat_file_retur(nomor, petugas, id_barang_retur, nama_barang_retur, qty_retur, uang_kembali, alasan_retur)
+            print(f"✅[SUKSES] Retur {qty_retur} unit '{nama_barang_retur}' berhasil.")
             print(f"💰 Uang dikembalikan ke pembeli: {rupiah(uang_kembali)}")
     else:
         print("⚠️[ERROR] Pilihan tidak valid.")
 
+
+def laporan_retur_penjualan():
+    lebar = 132
+    print("\n" + "=" * lebar)
+    print("LAPORAN RETUR PENJUALAN".center(lebar))
+    print("=" * lebar)
+
+    if not FILE_RETUR.exists():
+        print("❗[INFO] Belum ada data retur penjualan.")
+        return
+
+    semua_baris = [baris.strip() for baris in FILE_RETUR.read_text(encoding="utf-8").splitlines() if baris.strip()]
+    if not semua_baris:
+        print("❗[INFO] Belum ada data retur penjualan.")
+        return
+
+    print("Filter laporan retur:")
+    print("1. Tampilkan Semua Laporan Retur")
+    print("2. Filter Berdasarkan Rentang Tanggal (DD-MM-YYYY)")
+    pilihan_filter = input("Pilihan (1-2): ").strip()
+
+    tgl_awal = None
+    tgl_akhir = None
+    if pilihan_filter == "2":
+        tgl_awal, tgl_akhir = input_rentang_tanggal()
+    elif pilihan_filter != "1":
+        print("⚠️[ERROR] Pilihan tidak valid.")
+        return
+
+    daftar_retur_tampil = []
+    total_unit_retur = 0
+    total_uang_dikembalikan = 0
+
+    for baris in semua_baris:
+        kolom = baris.split("|")
+        if len(kolom) < 10:
+            continue
+
+        id_retur = kolom[0].strip()
+        nomor_transaksi = kolom[1].strip()
+        tanggal_retur_teks = kolom[2].strip()
+        waktu_retur = kolom[3].strip()
+        kasir_retur = kolom[4].strip()
+        nama_barang = kolom[6].strip()
+        jumlah_retur = int(kolom[7].strip())
+        uang_dikembalikan = int(kolom[8].strip())
+        alasan_retur = kolom[9].strip()
+
+        format_tgl = "%Y-%m-%d" if len(tanggal_retur_teks.split("-")[0]) == 4 else "%d-%m-%Y"
+        try:
+            tanggal_retur_obj = datetime.strptime(tanggal_retur_teks, format_tgl).date()
+        except ValueError:
+            continue
+
+        if tgl_awal and tgl_akhir:
+            if not (tgl_awal <= tanggal_retur_obj <= tgl_akhir):
+                continue
+
+        tanggal_tampil = tanggal_retur_obj.strftime("%d-%m-%Y")
+        daftar_retur_tampil.append((
+            id_retur, nomor_transaksi, f"{tanggal_tampil} {waktu_retur}",
+            kasir_retur, nama_barang, jumlah_retur, uang_dikembalikan, alasan_retur
+        ))
+        total_unit_retur += jumlah_retur
+        total_uang_dikembalikan += uang_dikembalikan
+
+    if not daftar_retur_tampil:
+        print("❗[INFO] Tidak ada data retur pada rentang tanggal tersebut.")
+        return
+
+    judul_periode = (
+        f"Periode: {tgl_awal.strftime('%d-%m-%Y')} s.d. {tgl_akhir.strftime('%d-%m-%Y')}"
+        if tgl_awal and tgl_akhir else "Periode: Semua Data Retur"
+    )
+
+    header_tabel = (
+        f"{'ID RETUR':<9} | {'NO. TRX':<8} | {'WAKTU RETUR':<19} | {'KASIR':<11} | "
+        f"{'BARANG':<18} | {'QTY':>3} | {'DANA KEMBALI':>13} | {'ALASAN':<34}"
+    )
+    prefix_kosong = (
+        f"{'':<9} | {'':<8} | {'':<19} | {'':<11} | "
+        f"{'':<18} | {'':>3} | {'':>13} | "
+    )
+
+    baris_laporan = [
+        "=" * lebar,
+        "LAPORAN RETUR PENJUALAN SMK MART".center(lebar),
+        judul_periode.center(lebar),
+        "=" * lebar,
+        header_tabel,
+        "-" * lebar
+    ]
+
+    for item in daftar_retur_tampil:
+        baris_alasan = textwrap.wrap(item[7], width=34) or ["-"]
+        baris_laporan.append(
+            f"{item[0]:<9} | {item[1]:<8} | {item[2]:<19} | {item[3][:11]:<11} | "
+            f"{item[4][:18]:<18} | {item[5]:>3} | {rupiah(item[6]):>13} | {baris_alasan[0]:<34}"
+        )
+        for lanjutan in baris_alasan[1:]:
+            baris_laporan.append(f"{prefix_kosong}{lanjutan:<34}")
+        baris_laporan.append("-" * lebar)
+
+    baris_laporan.extend([
+        f"Total Kejadian Retur     : {len(daftar_retur_tampil)} transaksi",
+        f"Total Barang Diretur     : {total_unit_retur} unit",
+        f"Total Dana Dikembalikan  : {rupiah(total_uang_dikembalikan)}",
+        "=" * lebar
+    ])
+
+    isi_laporan = "\n".join(baris_laporan)
+    print("\n" + isi_laporan)
+    simpan_teks_laporan(f"laporan_retur_{datetime.now().strftime('%Y%m%d_%H%M%S')}.txt", isi_laporan)
+
+
 def riwayat_transaksi_tanggal():
-    print("\n=== RIWAYAT TRANSAKSI ===")
+    print("\n=== RIWAYAT TRANSAKSI (RENTANG TANGGAL) ===")
 
     if not data_barang["transaksi"]:
         print("Belum ada transaksi.")
         return
 
-    print("Masukkan tanggal dengan format DD-MM-YYYY")
-    print("Ketik 0 untuk kembali.")
-    tanggal_cari = input("Tanggal: ").strip()
-    if tanggal_cari == "0":
-        return
-
-    try:
-        datetime.strptime(tanggal_cari, "%d-%m-%Y")
-    except ValueError:
-        print("⚠️  [ERROR] Format tanggal tidak valid.")
-        print("Gunakan format DD-MM-YYYY, contoh: 11-11-2026")
-        return
+    tgl_awal, tgl_akhir = input_rentang_tanggal()
 
     hasil = []
-
     for data_transaksi in data_barang["transaksi"]:
-        tanggal_transaksi = data_transaksi["tanggal"][:10]
+        tanggal_teks = data_transaksi["tanggal"][:10]
+        try:
+            tgl_trx = datetime.strptime(tanggal_teks, "%d-%m-%Y").date()
+            if tgl_awal <= tgl_trx <= tgl_akhir:
+                hasil.append(data_transaksi)
+        except ValueError:
+            continue
 
-        if tanggal_transaksi == tanggal_cari:
-            hasil.append(data_transaksi)
-
+    periode_teks = f"{tgl_awal.strftime('%d-%m-%Y')} s.d. {tgl_akhir.strftime('%d-%m-%Y')}"
     if not hasil:
-        print(f"\nTidak ada transaksi pada tanggal {tanggal_cari}.")
+        print(f"\nTidak ada transaksi pada periode {periode_teks}.")
         return
 
-    print(f"\n=== RIWAYAT TRANSAKSI {tanggal_cari} ===")
+    print(f"\n=== RIWAYAT TRANSAKSI {periode_teks} ===")
     lebar = 68
     print("-" * lebar)
 
     total_penjualan = 0
-
     for data_transaksi in hasil:
         print(
             f"{data_transaksi['nomor']:<10} | "
@@ -2853,7 +3027,6 @@ def riwayat_transaksi_tanggal():
             f"{data_transaksi['kasir_nama'][:16]:<16} | "
             f"{rupiah(data_transaksi['total']):>12}"
         )
-
         total_penjualan += data_transaksi["total"]
 
     print("-" * lebar)
@@ -3151,7 +3324,7 @@ def submenu_laporan_admin():
         print("4. Riwayat Perubahan Stok")
         print("5. Hapus Transaksi Penjualan")
         print("6. Laporan Nilai Persediaan")
-        print("7. Retur Penjualan")
+        print("7.  Laporan Retur Penjualan")
         print("0. Kembali")
         pilih = input("Pilih fitur (0-7): ").strip()
         if pilih == "0":
@@ -3170,7 +3343,7 @@ def submenu_laporan_admin():
             laporan_nilai_persediaan()
         elif pilih == "7":
             id_admin = next(iter(data_pengguna["pengguna"]))
-            retur_penjualan(id_admin)
+            laporan_retur_penjualan()
         else:
             print("Pilihan tidak valid.")
 
@@ -3431,8 +3604,9 @@ def menu_kasir(id_login):
         print("5. Rekomendasi 5 Barang Terlaris")
         print("6. Ganti Password")
         print("7. Retur Penjualan")
+        print("8. Laporan Retur Penjualan")  
         print("0. Logout")
-        pilih = input("Pilih fitur yang ingin digunakan (0-7): ").strip()
+        pilih = input("Pilih fitur yang ingin digunakan (0-8): ").strip()
         if pilih == "1":
             tampilkan_ringkasan_login(id_login)
         elif pilih == "2":
@@ -3448,6 +3622,8 @@ def menu_kasir(id_login):
             ganti_password_sendiri(id_login)
         elif pilih == "7":
             retur_penjualan(id_login)
+        elif pilih == "8":                
+            laporan_retur_penjualan()
         elif pilih == "0":
             catat_log("kasir", "Logout dari sistem", kasir[1]["username"])
             print("\n" + "=" * 64)

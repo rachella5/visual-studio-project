@@ -157,3 +157,19 @@
 [27-11-2026 13:57:07] (admin utama) Logout dari sistem
 [27-11-2026 13:57:35] (admin utama) Login ke sistem
 [27-11-2026 14:24:46] (admin utama) Logout dari sistem
+[28-11-2026 09:37:12] (admin utama) Login ke sistem
+[28-11-2026 10:19:30] (admin utama) RETUR SEBAGIAN TRX003 BRG9522 (1 unit) | Refund: Rp7.466 | Alasan: kualitas jelek
+[28-11-2026 10:26:43] (admin utama) Logout dari sistem
+[28-11-2026 10:33:30] (admin utama) Login ke sistem
+[28-11-2026 10:34:06] (admin utama) RETUR DITOLAK TRX001 | Rusak setelah dibawa pulang
+[28-11-2026 10:34:48] (admin utama) RETUR SEBAGIAN TRX001 BRG9522 (1 unit) | Refund: Rp7.466 | Alasan: Kemasan Bocor / Kadaluarsa Saat Dibuka - rusak
+[28-11-2026 10:34:51] (admin utama) Logout dari sistem
+[28-11-2026 11:19:55] (admin utama) Login ke sistem
+[28-11-2026 11:20:29] (admin utama) Logout dari sistem
+[28-11-2026 11:21:36] (admin utama) Login ke sistem
+[28-11-2026 11:22:14] (admin utama) Logout dari sistem
+[28-11-2026 11:24:18] (admin utama) Login ke sistem
+[28-11-2026 11:24:36] (admin utama) Mengaktifkan kembali pengguna blackwood (USR007)
+[28-11-2026 11:24:39] (admin utama) Logout dari sistem
+[28-11-2026 11:30:49] (admin utama) Login ke sistem
+[28-11-2026 11:31:20] (admin utama) Logout dari sistem

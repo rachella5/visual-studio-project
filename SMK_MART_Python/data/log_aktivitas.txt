@@ -252,3 +252,39 @@
 2026-11-27|14:05:25|admin utama|Logout dari sistem
 2026-11-27|14:11:17|admin utama|Logout dari sistem
 2026-11-27|14:24:46|admin utama|Logout dari sistem
+2026-11-27|20:43:15|blackwood|LOGIN
+2026-11-28|09:34:51|blackwood|Login ke sistem
+2026-11-28|09:35:17|blackwood|Logout dari sistem
+2026-11-28|09:37:12|admin utama|Login ke sistem
+2026-11-28|09:40:51|blackwood|LOGIN
+2026-11-28|09:41:27|blackwood|LOGIN
+2026-11-28|10:07:52|blackwood|LOGIN
+2026-11-28|10:10:44|blackwood|LOGIN
+2026-11-28|10:11:44|blackwood|LOGIN
+2026-11-28|10:19:30|admin utama|RETUR SEBAGIAN TRX003 BRG9522 (1 unit) | Refund: Rp7.466 | Alasan: kualitas jelek
+2026-11-28|10:20:25|admin utama|Logout dari sistem
+2026-11-28|10:26:43|admin utama|Logout dari sistem
+2026-11-28|10:33:30|admin utama|Login ke sistem
+2026-11-28|10:34:06|admin utama|RETUR DITOLAK TRX001 | Rusak setelah dibawa pulang
+2026-11-28|10:34:48|admin utama|RETUR SEBAGIAN TRX001 BRG9522 (1 unit) | Refund: Rp7.466 | Alasan: Kemasan Bocor / Kadaluarsa Saat Dibuka - rusak
+2026-11-28|10:34:50|admin utama|Logout dari sistem
+2026-11-28|10:34:51|admin utama|Logout dari sistem
+2026-11-28|10:47:21|admin utama|LOGIN
+2026-11-28|10:47:41|blackwood|LOGIN
+2026-11-28|11:02:28|blackwood|Login ke sistem
+2026-11-28|11:18:10|blackwood|Login ke sistem
+2026-11-28|11:18:55|blackwood|RETUR SEBAGIAN TRX002 BRG9514 (1 unit) | Refund: Rp79.920 | Alasan: Rusak / Cacat Sejak Dibeli (Bawaan Pabrik / Toko) - cacat kemasan, beras rusak
+2026-11-28|11:19:43|blackwood|Logout dari sistem
+2026-11-28|11:19:55|admin utama|Login ke sistem
+2026-11-28|11:20:29|admin utama|Logout dari sistem
+2026-11-28|11:21:36|admin utama|Login ke sistem
+2026-11-28|11:22:14|admin utama|Logout dari sistem
+2026-11-28|11:23:50|blackwood|Akun blackwood dinonaktifkan otomatis (3x gagal login)
+2026-11-28|11:24:18|admin utama|Login ke sistem
+2026-11-28|11:24:36|admin utama|Mengaktifkan kembali pengguna blackwood (USR007)
+2026-11-28|11:24:39|admin utama|Logout dari sistem
+2026-11-28|11:30:49|admin utama|Login ke sistem
+2026-11-28|11:31:20|admin utama|Logout dari sistem
+2026-11-28|11:32:43|blackwood|Login ke sistem
+2026-11-28|11:34:01|blackwood|Login ke sistem
+2026-11-28|11:34:15|blackwood|Logout dari sistem

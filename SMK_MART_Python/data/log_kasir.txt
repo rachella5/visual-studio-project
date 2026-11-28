@@ -16,3 +16,14 @@
 [27-11-2026 09:57:03] (blackwood) Logout dari sistem
 [27-11-2026 13:52:11] (admin utama) Logout dari sistem
 [27-11-2026 14:11:17] (admin utama) Logout dari sistem
+[28-11-2026 09:34:51] (blackwood) Login ke sistem
+[28-11-2026 09:35:17] (blackwood) Logout dari sistem
+[28-11-2026 10:20:25] (admin utama) Logout dari sistem
+[28-11-2026 10:34:50] (admin utama) Logout dari sistem
+[28-11-2026 11:02:28] (blackwood) Login ke sistem
+[28-11-2026 11:18:10] (blackwood) Login ke sistem
+[28-11-2026 11:18:55] (blackwood) RETUR SEBAGIAN TRX002 BRG9514 (1 unit) | Refund: Rp79.920 | Alasan: Rusak / Cacat Sejak Dibeli (Bawaan Pabrik / Toko) - cacat kemasan, beras rusak
+[28-11-2026 11:19:43] (blackwood) Logout dari sistem
+[28-11-2026 11:32:43] (blackwood) Login ke sistem
+[28-11-2026 11:34:01] (blackwood) Login ke sistem
+[28-11-2026 11:34:15] (blackwood) Logout dari sistem

@@ -1,0 +1,12 @@
+==================================================================================================
+                                 LAPORAN RETUR PENJUALAN SMK MART                                 
+                                    Periode: Semua Data Retur                                     
+==================================================================================================
+ID RETUR  | NO. TRX  | WAKTU RETUR         | KASIR      | BARANG             | QTY |  DANA KEMBALI | ALASAN
+--------------------------------------------------------------------------------------------------
+RTR001    | TRX002   | 28-11-2026 11:18:55 | blackwood  | beras koi baru     |   1 |      Rp79.920 | Rusak / Cacat Sejak Dibeli (Bawaan Pabrik / Toko) - cacat kemasan, beras rusak
+==================================================================================================
+Total Kejadian Retur     : 1 transaksi
+Total Barang Diretur     : 1 unit
+Total Dana Dikembalikan  : Rp79.920
+==================================================================================================
