@@ -388,6 +388,7 @@ def muat_data():
         subtotal_trx = int(kolom[7]) if len(kolom) > 7 else int(total_trx)
         ppn_trx = int(kolom[8]) if len(kolom) > 8 else 0
         tarif_ppn_trx = int(kolom[9]) if len(kolom) > 9 else 0
+        metode_trx = kolom[10].strip() if len(kolom) > 10 and kolom[10].strip() else "TUNAI"
 
         if nomor_trx.startswith("TRX") and nomor_trx[3:].isdigit():
             nomor_urut_terakhir = max(nomor_urut_terakhir, int(nomor_trx[3:]))
@@ -409,6 +410,7 @@ def muat_data():
             "ppn": ppn_trx,
             "tarif_ppn": tarif_ppn_trx,
             "total": int(total_trx),
+            "metode": metode_trx,
             "bayar": int(bayar_trx),
             "kembalian": int(kembalian_trx)
         })
@@ -480,7 +482,8 @@ def simpan_data(data_baru=None):
                 f"{int(transaksi['kembalian'])}|"
                 f"{int(transaksi.get('subtotal', transaksi['total']))}|"
                 f"{int(transaksi.get('ppn', 0))}|"
-                f"{int(transaksi.get('tarif_ppn', 0))}"
+                f"{int(transaksi.get('tarif_ppn', 0))}|"
+                f"{transaksi.get('metode', 'TUNAI')}"
             )
             
                 
@@ -1985,10 +1988,6 @@ def catat_barang_masuk(id_login):
     tanggal_iso = datetime.now().strftime("%Y-%m-%d")
     petugas = data_pengguna["pengguna"][id_login]["username"]
 
-    if not konfirmasi_default(f"Konfirmasi catat barang masuk +{jumlah} unit untuk '{barang['nama_barang']}'?"):  
-        print("❗ [INFO] Pencatatan barang masuk dibatalkan.")
-        return
-
     barang["stok"] = stok_sebelum + jumlah
     if not simpan_data():
         barang["stok"] = stok_sebelum
@@ -2575,9 +2574,10 @@ def transaksi_penjualan(kasir):
     print(f"TOTAL    : {rupiah(total)}")
     print("1. Tunai (Cash)")
     print("2. Debit")
+    print("3. QRIS")
     print("Ketik 0 pada pembayaran untuk membatalkan transaksi.")
     while True:
-        pilih_metode = input("Pilih metode (0-2): ").strip()
+        pilih_metode = input("Pilih metode (0-3): ").strip()
         if pilih_metode == "0":
             print("Transaksi dibatalkan. Stok tidak berubah.")
             return
@@ -2594,6 +2594,16 @@ def transaksi_penjualan(kasir):
         elif pilih_metode == "2":
             metode = "DEBIT"
             print(f"❗[INFO] Memproses pembayaran Debit sebesar {rupiah(total)} ")
+            bayar = total
+            kembalian = 0
+            break
+
+        elif pilih_metode == "3":
+            metode = "QRIS"
+            print(f"❗[INFO] Silakan scan kode QRIS sebesar {rupiah(total)}")
+            if not konfirmasi_default("Konfirmasi pembayaran QRIS sudah diterima?"):
+                print("⚠️[INFO] Pembayaran QRIS belum dikonfirmasi.")
+                continue
             bayar = total
             kembalian = 0
             break
@@ -3342,7 +3352,6 @@ def submenu_laporan_admin():
         elif pilih == "6":
             laporan_nilai_persediaan()
         elif pilih == "7":
-            id_admin = next(iter(data_pengguna["pengguna"]))
             laporan_retur_penjualan()
         else:
             print("Pilihan tidak valid.")
