@@ -8,11 +8,8 @@ from datetime import datetime, timedelta
 import copy
 import getpass
 import shutil
-<<<<<<< HEAD
 import textwrap
-=======
 import matplotlib.pyplot as plt
->>>>>>> f4e2a168d6443d0b1fb24d8b234fa6b647364cee
 
 LOKASI_SCRIPT_INI = Path(__file__).resolve().parent                                            
 BASE_DIR = LOKASI_SCRIPT_INI / "SMK_MART_Python"
@@ -57,6 +54,13 @@ MAP_ROLE = {
 # ==========================================
 def rupiah(nilai):
     return "Rp" + f"{nilai:,}".replace(",", ".")
+
+def cari_kode_barang_barcode(masukan_kode):
+    kunci_cari = masukan_kode.strip().casefold()
+    for id_barang in data_barang.get("barang", {}):
+        if id_barang.casefold() == kunci_cari:
+            return id_barang
+    return None
 
 def input_wajib(pesan):
     while True:
@@ -1026,19 +1030,24 @@ def laporan_penjualan_admin():
         if not daftar_transaksi:
             baris_laporan.append("Belum ada transaksi pada periode ini.")
             baris_laporan.append("=" * lebar)
-            baris_laporan.append("Jumlah transaksi : 0")
-            baris_laporan.append(f"Total penjualan  : {rupiah(0)}")
-            baris_laporan.append(f"Laba kotor       : {rupiah(0)}")
+            baris_laporan.append(f"{'Jumlah transaksi':<18} : 0")
+            baris_laporan.append(f"{'Total penjualan':<18} : {rupiah(0)}")
+            baris_laporan.append(f"{'Laba kotor':<18} : {rupiah(0)}")
             continue
+
+        baris_laporan.append(
+            f"{'NO. TRX':<10} | {'TANGGAL & WAKTU':<21} | {'KASIR':<19} | {'TOTAL':>17}"
+        )
+        baris_laporan.append("-" * lebar)
 
         rekap_kasir = {}
         rekap_barang = {}
         for transaksi in daftar_transaksi:
             baris_laporan.append(
-                f"{transaksi['nomor']} | "
-                f"{transaksi['tanggal']} | "
-                f"{transaksi['kasir_nama']} | "
-                f"{rupiah(transaksi['total'])}"
+                f"{transaksi['nomor']:<10} | "
+                f"{transaksi['tanggal']:<21} | "
+                f"{transaksi['kasir_nama'][:19]:<19} | "
+                f"{rupiah(transaksi['total']):>17}"
             )
 
             kasir_username = transaksi.get("kasir_username", "-")
@@ -1060,9 +1069,9 @@ def laporan_penjualan_admin():
                 rekap_barang[id_barang]["jumlah_terjual"] += int(item["jumlah"])
 
         baris_laporan.append("=" * lebar)
-        baris_laporan.append(f"Jumlah transaksi : {len(daftar_transaksi)}")
-        baris_laporan.append(f"Total penjualan  : {rupiah(total_penjualan)}")
-        baris_laporan.append(f"Laba kotor       : {rupiah(total_laba_kotor)}")
+        baris_laporan.append(f"{'Jumlah transaksi':<18} : {len(daftar_transaksi)}")
+        baris_laporan.append(f"{'Total penjualan':<18} : {rupiah(total_penjualan)}")
+        baris_laporan.append(f"{'Laba kotor':<18} : {rupiah(total_laba_kotor)}")
         if len(transaksi_lengkap) < len(daftar_transaksi):
             baris_laporan.append(
                 "[PERINGATAN] Sebagian transaksi lama "
@@ -1072,21 +1081,34 @@ def laporan_penjualan_admin():
         baris_laporan.append("-" * lebar)
         baris_laporan.append("5 BARANG TERLARIS".center(lebar))
         baris_laporan.append("-" * lebar)
+        baris_laporan.append(
+            f"{'NO':<4} | {'ID / BARCODE':<15} | {'NAMA BARANG':<34} | {'TERJUAL':>14}"
+        )
+        baris_laporan.append("-" * lebar)
         barang_urut = sorted(
             rekap_barang.items(),
             key=lambda x: (-x[1]["jumlah_terjual"], x[0])
         )[:5]
         for peringkat, (id_barang, info_barang) in enumerate(barang_urut, start=1):
             baris_laporan.append(
-                f"{peringkat}. {id_barang} | {info_barang['nama_barang']} : {info_barang['jumlah_terjual']} unit"
+                f"{str(peringkat) + '.':<4} | "
+                f"{id_barang:<15} | "
+                f"{info_barang['nama_barang'][:34]:<34} | "
+                f"{str(info_barang['jumlah_terjual']) + ' unit':>14}"
             )
 
         baris_laporan.append("-" * lebar)
         baris_laporan.append("TOTAL PENJUALAN PER KASIR".center(lebar))
         baris_laporan.append("-" * lebar)
+        baris_laporan.append(
+            f"{'USERNAME KASIR':<26} | {'TRANSAKSI':>18} | {'TOTAL PENJUALAN':>26}"
+        )
+        baris_laporan.append("-" * lebar)
         for kasir_username, info_kasir in sorted(rekap_kasir.items()):
             baris_laporan.append(
-                f"{kasir_username:<20} : {info_kasir['jumlah_transaksi']} transaksi ({rupiah(info_kasir['total_penjualan'])})"
+                f"{kasir_username[:26]:<26} | "
+                f"{str(info_kasir['jumlah_transaksi']) + ' transaksi':>18} | "
+                f"{rupiah(info_kasir['total_penjualan']):>26}"
             )
 
     baris_laporan.append("=" * lebar)
@@ -1332,18 +1354,34 @@ def tambah_barang():
     print("=== TAMBAH BARANG ===".center(lebar))
     print("=" * lebar)
 
-    while True:
-        id_barang = buat_id_dict_otomatis(
-        data_barang["barang"], data_barang.get("arsip_barang", {}), "BRG"
-    )
-        if (
-            id_barang not in data_barang["barang"]
-            and id_barang not in data_barang.get("arsip_barang", {})
-        ):
-            break
+    barcode_scan = input("Scan Barcode barang (atau tekan Enter untuk ID otomatis): ").strip()
+    if barcode_scan == "0":
+        print("❗[INFO] Tambah barang dibatalkan.")
+        return
 
-    print(f"❗[INFO] ID Barang otomatis: {id_barang}")
-    print("-" * lebar)
+    if barcode_scan:
+        if "|" in barcode_scan:
+            print("⚠️ [ERROR] Barcode tidak boleh mengandung karakter '|'.")
+            return
+        sudah_ada_aktif = any(kode.casefold() == barcode_scan.casefold() for kode in data_barang["barang"])
+        sudah_ada_arsip = any(kode.casefold() == barcode_scan.casefold() for kode in data_barang.get("arsip_barang", {}))
+        if sudah_ada_aktif or sudah_ada_arsip:
+            print(f"⚠️ [ERROR] Barcode/ID '{barcode_scan}' sudah terdaftar.")
+            return
+        id_barang = barcode_scan
+        print(f"✅ [INFO] Barcode terdaftar sebagai ID Barang: {id_barang}")
+    else:
+        while True:
+            id_barang = buat_id_dict_otomatis(
+                data_barang["barang"], data_barang.get("arsip_barang", {}), "BRG"
+            )
+            if (
+                id_barang not in data_barang["barang"]
+                and id_barang not in data_barang.get("arsip_barang", {})
+            ):
+                break
+        print(f"❗[INFO] ID Barang otomatis: {id_barang}")
+        print("-" * lebar)
 
     print("(Ketik 0 pada input mana saja untuk membatalkan)")
     nama = input_wajib("Nama barang (0 untuk batal): ")
@@ -1413,7 +1451,8 @@ def tambah_barang():
 
 def edit_barang():
     tampilkan_barang()
-    id_barang = input_wajib("\nID barang yang diedit: ").upper()
+    input_edit = input_wajib("\nScan Barcode atau masukkan ID barang yang diedit: ")
+    id_barang = cari_kode_barang_barcode(input_edit) or input_edit.upper()
     barang = data_barang["barang"].get(id_barang)
     if not barang:
         print("⚠️[ERROR] ID barang tidak ditemukan.")
@@ -1479,7 +1518,8 @@ def edit_barang():
 
 def hapus_barang():
     tampilkan_barang()
-    id_barang = input_wajib("ID barang yang dihapus: ").upper()
+    input_hapus = input_wajib("Scan Barcode atau masukkan ID barang yang dihapus: ")
+    id_barang = cari_kode_barang_barcode(input_hapus) or input_hapus.upper()
     if id_barang in data_barang["barang"]:
       
       if konfirmasi_default(f"Yakin hapus barang '{data_barang['barang'][id_barang]['nama_barang']}'?"):
@@ -1504,7 +1544,7 @@ def cari_barang():
     ).strip()
 
     # 1. Prioritaskan pencarian berdasarkan ID
-    id_barang = keyword.upper()
+    id_barang = cari_kode_barang_barcode(keyword) or keyword.upper()
     barang = data_barang["barang"].get(id_barang)
 
     if barang:
@@ -1955,7 +1995,8 @@ def catat_barang_masuk(id_login):
         return
 
     tampilkan_barang()
-    id_barang = input_wajib("Masukkan kode barang (contoh BRG001): ").upper()
+    input_masuk = input_wajib("Scan Barcode atau masukkan kode barang (contoh BRG001): ")
+    id_barang = cari_kode_barang_barcode(input_masuk) or input_masuk.upper()
     if id_barang not in data_barang["barang"]:
         print("⚠️[ERROR] Kode barang tidak ditemukan.")
         return
@@ -2036,7 +2077,8 @@ def catat_barang_keluar(id_login):
         return
 
     tampilkan_barang()
-    id_barang = input_wajib("Masukkan kode barang (contoh BRG001): ").upper()
+    input_keluar = input_wajib("Scan Barcode atau masukkan kode barang (contoh BRG001): ")
+    id_barang = cari_kode_barang_barcode(input_keluar) or input_keluar.upper()
     if id_barang not in data_barang["barang"]:
         print("⚠️[ERROR] Kode barang tidak ditemukan.")
         return
@@ -2093,7 +2135,8 @@ def catat_barang_keluar(id_login):
     print(f"✅[SUKSES] {id_keluar} tersimpan. Stok '{barang['nama_barang']}' sekarang: {barang['stok']}.")
 
 def kartu_stok_barang():
-    id_barang = input_wajib("Masukkan kode barang untuk Kartu Stok (contoh BRG001): ").upper()
+    input_kartu = input_wajib("Scan Barcode atau masukkan kode barang untuk Kartu Stok (contoh BRG001): ")
+    id_barang = cari_kode_barang_barcode(input_kartu) or input_kartu.upper()
     barang = data_barang["barang"].get(id_barang)
     if not barang:
         print("⚠️[ERROR] Kode barang tidak ditemukan.")
@@ -2162,9 +2205,13 @@ def stok_opname(id_login):
     role_petugas = data_pengguna["pengguna"][id_login]["role"]
 
     while True:
-        id_barang = input("\nKode barang / selesai: ").strip().upper()
+        input_opname = input("\nScan Barcode / Kode barang / selesai: ").strip()
+        if input_opname.upper() == "SELESAI":
+            break
+        id_barang = cari_kode_barang_barcode(input_opname) or input_opname.upper()
         if id_barang == "SELESAI":
             break
+
         if id_barang not in data_barang["barang"]:
             print("⚠️[ERROR] Kode barang tidak ditemukan.")
             continue
@@ -2490,45 +2537,130 @@ def format_struk(data_transaksi):
     return "\n".join(baris)
 
 def tampilkan_diagram_batang_kasir():
-    
-    print("\n" + "=" * 50)
-    print("MENGHASILKAN DIAGRAM BATANG PENJUALAN".center(50))
-    print("=" * 50)
+    print("\n" + "=" * 56)
+    print("GRAFIK PENJUALAN KASIR (7 HARI TERAKHIR)".center(56))
+    print("=" * 56)
+    print("Pilih Mode Grafik:")
+    print("1. Pendapatan Harian (Rp)")
+    print("2. Jumlah Transaksi")
+    mode = input("Pilih mode grafik (1-2): ").strip()
 
-    if not data_barang.get("transaksi"):
-        print("⚠️ [INFO] Belum ada data transaksi penjualan untuk dibuatkan diagram.")
+    if mode not in ("1", "2"):
+        print("⚠️ [ERROR] Pilihan mode grafik tidak valid.")
         return
 
-    # Mengumpulkan jumlah terjual per barang dari seluruh transaksi
-    rekomendasi_barang = {}
-    for transaksi in data_barang["transaksi"]:
-        for item in transaksi.get("item", []):
-            nama = item.get("nama_barang", "Barang")
-            jumlah = int(item.get("jumlah", 0))
-            rekomendasi_barang[nama] = rekomendasi_barang.get(nama, 0) + jumlah
+    hari_ini = datetime.now().date()
+    singkatan_hari = ("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
 
-    if not rekomendasi_barang:
-        print("⚠️ [INFO] Belum ada item barang yang terjual.")
-        return
+    # Siapkan 7 hari terakhir (6 hari lalu s.d. hari ini)
+    daftar_tanggal = [hari_ini - timedelta(days=selisih) for selisih in range(6, -1, -1)]
+    rekap_harian = {
+        tanggal: {"pendapatan": 0, "jumlah_transaksi": 0}
+        for tanggal in daftar_tanggal
+    }
 
-    # Mengurutkan dan mengambil 5 barang teratas (Top 5)
-    data_terurut = sorted(rekomendasi_barang.items(), key=lambda x: x[1], reverse=True)[:5]
-    nama_barang = [item[0] for item in data_terurut]
-    jumlah_terjual = [item[1] for item in data_terurut]
+    for transaksi in data_barang.get("transaksi", []):
+        try:
+            tanggal_transaksi = datetime.strptime(
+                transaksi["tanggal"], "%d-%m-%Y %H:%M:%S"
+            ).date()
+        except (ValueError, KeyError):
+            continue
 
-    # Konfigurasi Tampilan Diagram Batang
-    plt.figure(figsize=(9, 5))
-    warna_batang = ['#3498db', '#2ecc71', '#e74c3c', '#f1c40f', '#9b59b6']
-    
-    plt.bar(nama_barang, jumlah_terjual, color=warna_batang, edgecolor='black', alpha=0.85)
-    
-    plt.title("Diagram Batang: 5 Produk Terlaris di SMK MART", fontsize=14, fontweight='bold', pad=15)
-    plt.xlabel("Nama Barang", fontsize=11, fontweight='bold')
-    plt.ylabel("Total Terjual (Unit)", fontsize=11, fontweight='bold')
-    
-    plt.grid(axis='y', linestyle='--', alpha=0.6)
+        if tanggal_transaksi in rekap_harian:
+            rekap_harian[tanggal_transaksi]["pendapatan"] += int(transaksi.get("total", 0))
+            rekap_harian[tanggal_transaksi]["jumlah_transaksi"] += 1
+
+    label_sumbu_x = []
+    nilai_batang = []
+    label_atas_batang = []
+
+    for tanggal in daftar_tanggal:
+        if tanggal == hari_ini:
+            label_sumbu_x.append(f"{tanggal.strftime('%d/%m')}\n(Hari Ini)")
+        else:
+            nama_hari = singkatan_hari[tanggal.weekday()]
+            label_sumbu_x.append(f"{nama_hari}\n{tanggal.strftime('%d/%m')}")
+
+        if mode == "1":
+            pendapatan = rekap_harian[tanggal]["pendapatan"]
+            nilai_batang.append(pendapatan)
+            if pendapatan == 0:
+                label_atas_batang.append("Rp 0")
+            elif pendapatan >= 1000:
+                label_atas_batang.append(f"Rp {round(pendapatan / 1000):,}rb".replace(",", "."))
+            else:
+                label_atas_batang.append(rupiah(pendapatan))
+        else:
+            jumlah_trx = rekap_harian[tanggal]["jumlah_transaksi"]
+            nilai_batang.append(jumlah_trx)
+            label_atas_batang.append(f"{jumlah_trx} trx")
+
+    # Warna sama dengan C#: 6 hari lalu biru tua (#155b78), hari ini hijau (#10b981)
+    warna_batang = ["#155b78"] * 6 + ["#10b981"]
+
+    fig, ax = plt.subplots(figsize=(10.5, 5.2))
+    fig.patch.set_facecolor("white")
+    ax.set_facecolor("white")
+
+    batang = ax.bar(
+        label_sumbu_x,
+        nilai_batang,
+        color=warna_batang,
+        width=0.42,
+        zorder=3
+    )
+
+    nilai_maks = max(nilai_batang) if nilai_batang else 0
+    batas_atas = nilai_maks * 1.22 if nilai_maks > 0 else 5
+    ax.set_ylim(0, batas_atas)
+
+    # Tampilkan teks nilai tepat di atas setiap batang
+    jarak_teks = batas_atas * 0.02
+    for rect, teks_label in zip(batang, label_atas_batang):
+        tinggi = rect.get_height()
+        ax.text(
+            rect.get_x() + rect.get_width() / 2,
+            tinggi + jarak_teks,
+            teks_label,
+            ha="center",
+            va="bottom",
+            fontsize=9,
+            fontweight="bold",
+            color="#334155"
+        )
+
+    # Format sumbu Y agar sesuai C# (Rp ...k untuk mode 1, bilangan bulat untuk mode 2)
+    if mode == "1":
+        teks_mode = "Mode: Pendapatan Harian (Rp)"
+        ax.yaxis.set_major_formatter(
+            plt.FuncFormatter(
+                lambda nilai, pos: "Rp 0" if nilai == 0 else f"Rp {int(round(nilai / 1000))}k"
+            )
+        )
+    else:
+        teks_mode = "Mode: Jumlah Transaksi"
+        ax.yaxis.set_major_locator(plt.MaxNLocator(integer=True))
+
+    ax.set_title(
+        f"GRAFIK PENJUALAN KASIR (7 HARI TERAKHIR)  |  {teks_mode}\n"
+        "Tren harian pendapatan / jumlah transaksi kasir (batang hijau menandakan performa hari ini)",
+        loc="left",
+        fontsize=11,
+        fontweight="bold",
+        color="#1e293b",
+        pad=14
+    )
+
+    ax.spines["top"].set_visible(False)
+    ax.spines["right"].set_visible(False)
+    ax.spines["left"].set_color("#cbd5e1")
+    ax.spines["bottom"].set_color("#cbd5e1")
+    ax.tick_params(axis="x", colors="#475569", labelsize=9)
+    ax.tick_params(axis="y", colors="#64748b", labelsize=8.5)
+    ax.grid(axis="y", linestyle="-", color="#f1f5f9", zorder=0)
+
     plt.tight_layout()
-
     print("📈 Membuka jendela grafik diagram batang...")
     plt.show()
     
@@ -2593,6 +2725,12 @@ def transaksi_penjualan(kasir):
         if id_barang not in data_barang["barang"]:
             print("⚠️[ERROR] ID barang tidak ditemukan.")
             continue
+
+        kode_ditemukan = cari_kode_barang_barcode(id_barang)
+        if not kode_ditemukan:
+            print("⚠️[ERROR] ID / Barcode barang tidak ditemukan.")
+            continue
+        id_barang = kode_ditemukan
 
         barang = data_barang["barang"][id_barang]
         if  barang.get("status", "Aktif") != "Aktif":
@@ -3702,21 +3840,13 @@ def menu_kasir(id_login):
         print("3. Lihat & Cari Barang")
         print("4. Cetak Ulang Struk & Riwayat Tanggal")
         print("5. Rekomendasi 5 Barang Terlaris")
-<<<<<<< HEAD
         print("6. Ganti Password")
-        print("7. Retur Penjualan")
-        print("8. Laporan Retur Penjualan")  
-        print("0. Logout")
-=======
-        print("6. Tampilkan Diagram Batang Penjualan")  # <--- Menu Anyar Diagram 
-        print("7. Ganti Password")
+        print("7. Tampilkan Diagram Batang Penjualan")  # <--- Menu Anyar Diagram 
         print("8. Retur Penjualan")
-        print("9. Hapus Item Keranjang")
-        print("10. Diagram Batang")
+        print("9. Laporan Retur Penjualan")  
         print("0. Logout")
         
->>>>>>> f4e2a168d6443d0b1fb24d8b234fa6b647364cee
-        pilih = input("Pilih fitur yang ingin digunakan (0-8): ").strip()
+        pilih = input("Pilih fitur yang ingin digunakan (0-9): ").strip()
         if pilih == "1":
             tampilkan_ringkasan_login(id_login)
         elif pilih == "2":
@@ -3729,20 +3859,13 @@ def menu_kasir(id_login):
         elif pilih == "5":
             rekomendasi_barang_terlaris()
         elif pilih == "6":
-            tampilkan_diagram_batang_kasir()  # <--- Memanggil fungsi diagram batang
-        elif pilih == "7":
             ganti_password_sendiri(id_login)
+        elif pilih == "7":
+            tampilkan_diagram_batang_kasir()
         elif pilih == "8":
             retur_penjualan(id_login)
-<<<<<<< HEAD
-        elif pilih == "8":                
-            laporan_retur_penjualan()
-=======
         elif pilih == "9":
-            hapus_item_keranjang()
-        elif pilih == "10":
-            tampilkan_diagram_batang_kasir()
->>>>>>> f4e2a168d6443d0b1fb24d8b234fa6b647364cee
+            laporan_retur_penjualan()
         elif pilih == "0":
             catat_log("kasir", "Logout dari sistem", kasir[1]["username"])
             print("\n" + "=" * 64)
