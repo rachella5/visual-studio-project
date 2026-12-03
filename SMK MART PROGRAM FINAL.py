@@ -849,7 +849,7 @@ def tampilkan_data_terhapus():
           
     for id_pengguna, pengguna in data_pengguna.get("arsip_pengguna", {}).items():
         print(
-            f"ID: {id_pengguna:<8} | "
+            f"ID: {id_pengguna:<15} | "
             f"Nama: {pengguna['nama'][:18]:<18} | "
             f"Role: {pengguna['role']:<7}"
         )
@@ -857,7 +857,7 @@ def tampilkan_data_terhapus():
     for id_barang, barang in data_barang.get("arsip_barang", {}).items():
      
         print(
-            f"ID: {id_barang:<8} | "
+            f"ID: {id_barang:<15} | "
             f"Nama: {barang['nama_barang'][:20]:<20} | "
             f"Stok: {barang['stok']:>4} | "
             f"Harga: {rupiah(barang['harga']):>10}"
@@ -1098,7 +1098,7 @@ def laporan_penjualan_admin():
         analisis_spldv_harga_barang()
 
 def kelola_status_barang():
-    lebar = 66
+    lebar = 62
     while True:
         lebar = 68
         print("\n" + "=" * lebar)
@@ -1117,12 +1117,12 @@ def kelola_status_barang():
         if not barang_aktif:
             print("(Kosong)")
         else:
-            print(f"{'ID':<9} | {'NAMA BARANG':<22} | {'STOK':>6} | {'STATUS':<10}")
+            print(f"{'ID':<15} | {'NAMA BARANG':<22} | {'STOK':>6} | {'STATUS':<10}")
             print("-" * 56)
             for id_barang, barang in barang_aktif.items():
                 status = barang.get("status", "Aktif")
                 print(
-                    f"{id_barang:<9} | "
+                    f"{id_barang:<15} | "
                     f"{barang['nama_barang'][:22]:<22} | "
                     f"{barang['stok']:>6} | "
                     f"{status:<10}"
@@ -1132,12 +1132,12 @@ def kelola_status_barang():
         if not barang_arsip:
             print("(Kosong)")
         else:
-            print(f"{'ID':<9} | {'NAMA BARANG':<22} | {'STOK':>6} | {'STATUS':<10}")
+            print(f"{'ID':<15} | {'NAMA BARANG':<22} | {'STOK':>6} | {'STATUS':<10}")
             print("-" * 56)
             for id_barang, barang in barang_arsip.items():
                 status = barang.get("status", "Nonaktif")
                 print(
-                    f"{id_barang:<9} | "
+                    f"{id_barang:<15} | "
                     f"{barang['nama_barang'][:22]:<22} | "
                     f"{barang['stok']:>6} | "
                     f"{status:<10}"
@@ -1252,11 +1252,11 @@ def reset_password_pengguna(admin_login):
 # FITUR GUDANG
 # ==========================================
 def tampilkan_barang():
-    lebar = 148
+    lebar = 158
     print("=" * lebar)
     print("TAMPILAN DATA BARANG (TERURUT BERDASARKAN NAMA A-Z)".center(lebar))
     print("=" * lebar)
-    
+
     if not data_barang["barang"]:
         print("❗[INFO] Belum ada data barang yang tersimpan.")
         return
@@ -1290,6 +1290,13 @@ def tampilkan_barang():
     
     print("-" * lebar)
 
+    print(
+        f"{'ID / BARCODE':<15} | {'NAMA BARANG':<18} | {'KATEGORI':<15} | {'STOK':>4} | "
+        f"{'HARGA PABRIK':>12} | {'HARGA JUAL':>12} | {'LABA LAMA':>11} | {'LABA BARU':>11} | "
+        f"{'EXPIRED':<10} | {'STATUS DISKON':<18}"
+    )
+    print("-" * lebar)
+
     for id_barang, barang in semua_barang:
         pabrik = ambil_harga_pabrik(barang)
         jual = ambil_harga_jual(barang)
@@ -1304,9 +1311,9 @@ def tampilkan_barang():
         else:
             status_diskon = "Normal"
         print(
-            f"{id_barang:<7} | {barang['nama_barang'][:18]:<18} | {barang.get('kategori', '-')[:14]:<14} | {barang['stok']:>4} | "
+            f"{id_barang:<15} | {barang['nama_barang'][:18]:<18} | {barang.get('kategori', '-')[:15]:<15} | {barang['stok']:>4} | "
             f"{rupiah(pabrik):>12} | {rupiah(jual):>12} | {rupiah(laba_lama):>11} | {rupiah(laba_baru):>11} | "
-            f"{barang.get('expired', '-'):<10} | {status_diskon:<16}"
+            f"{barang.get('expired', '-'):<10} | {status_diskon:<18}"
         )
 
     print("=" * lebar)
@@ -1540,6 +1547,10 @@ def cari_barang():
     print("-" * 50)
 
 def filter_kategori_barang():
+    lebar = 79
+    print("\n" + "=" * lebar)
+    print("       FILTER DATA BARANG BERDASARKAN KATEGORI")
+    print("=" * lebar)
     kategori_dicari = pilih_kategori_valid(izin_tambah=False)
     hasil = [
         (kode, barang) for kode, barang in data_barang["barang"].items()
@@ -1549,14 +1560,15 @@ def filter_kategori_barang():
         print("❗[INFO] Tidak ada barang pada kategori tersebut.")
         return
     print(f"\n=== BARANG KATEGORI: {kategori_dicari.upper()} ===")
-    print(f"{'ID':<8} | {'NAMA BARANG':<22} | {'KATEGORI':<16} | {'HARGA':>12} | {'STOK':>5}")
+    print(f"{'ID':<15} | {'NAMA BARANG':<22} | {'KATEGORI':<16} | {'HARGA':>12} | {'STOK':>5}")
     print("-" * 72)
     for kode, barang in hasil:
-        print(f"{kode:<8} | {barang['nama_barang'][:22]:<22} | {barang.get('kategori','-'):<16} | {rupiah(barang['harga']):>12} | {barang['stok']:>5}")
+        print(f"{kode:<15} | {barang['nama_barang'][:22]:<22} | {barang.get('kategori','-'):<16} | {rupiah(barang['harga']):>12} | {barang['stok']:>5}")
+    print("-" * lebar)
 
 
 def cek_dan_urutkan_expired():
-    lebar = 115
+    lebar = 119
 
     print("\n" + "=" * lebar)
     print("LAPORAN CEK DAN URUTAN EXPIRED BARANG".center(lebar))
@@ -1638,8 +1650,8 @@ def cek_dan_urutkan_expired():
     print("=" * lebar)
 
     print(
-        f"{'ID BARANG':<11} | "
-        f"{'NAMA BARANG':<20} | "
+        f"{'ID BARANG':<15} | "
+        f"{'NAMA BARANG':<22} | "
         f"{'TANGGAL EXPIRED':<17} | "
         f"{'SISA HARI':<11} | "
         f"{'STATUS':<12} | "
@@ -1651,8 +1663,8 @@ def cek_dan_urutkan_expired():
 
     for barang in daftar_expired:
         print(
-            f"{barang['id']:<11} | "
-            f"{barang['nama'][:20]:<20} | "
+            f"{barang['id']:<15} | "
+            f"{barang['nama'][:22]:<22} | "
             f"{barang['tanggal'].strftime('%d-%m-%Y'):<17} | "
             f"{barang['sisa_hari']:>11} | "
             f"{barang['status']:<12} | "
@@ -1679,7 +1691,7 @@ def cek_dan_urutkan_expired():
     print("=" * lebar)
           
 def riwayat_stok():
-    lebar = 88
+    lebar = 96
     print("\n" + "=" * lebar)
     print("RIWAYAT PERUBAHAN STOK".center(lebar))
     print("=" * lebar)
@@ -1719,22 +1731,22 @@ def riwayat_stok():
         print("Belum Ada Riwayat Perubahan Stok.")
         return
 
-    print(f"{'NO':<4} | {'ID':<8} | {'NAMA BARANG':<20} | {'JENIS':<24} | {'JUMLAH':>6} | {'STOK':>11}")
+    print(f"{'NO':<4} | {'ID':<15} | {'NAMA BARANG':<22} | {'JENIS':<24} | {'JUMLAH':>6} | {'STOK':>11}")
     print("-" * lebar)
     for nomor, riwayat in enumerate(list_riwayat_stok, start=1):
         perubahan_stok = f"{riwayat['stok_sebelum']} -> {riwayat['stok_sesudah']}"
         print(
             f"{nomor:<4} | "
-            f"{riwayat['id_barang']:<8} | "
-            f"{riwayat['nama_barang'][:20]:<20} | "
+            f"{riwayat['id_barang']:<15} | "
+            f"{riwayat['nama_barang'][:22]:<22} | "
             f"{riwayat['jenis'][:24]:<24} | "
             f"{riwayat['jumlah']:>6} | "
-            f"{perubahan_stok:>11}"
+            f"{perubahan_stok:^11}"
         )
     print("=" * lebar)
 
 def laporan_barang():
-    lebar = 96
+    lebar = 105
     print("\n" + "-" * lebar)
     print("LAPORAN STOK DAN AKTIVITAS GUDANG".center(lebar))
     print("=" * lebar)
@@ -1757,7 +1769,7 @@ def laporan_barang():
         "LAPORAN STOK DAN AKTIVITAS GUDANG".center(lebar),
         f"Periode Aktivitas: {periode_teks}".center(lebar),
         "=" * lebar,
-        f"{'ID':<9} | {'NAMA BARANG':<22} | {'STOK':>5} | {'STATUS':<11} | {'EXPIRED':<12} | {'KONDISI':<12}",
+        f"{'ID / BARCODE':<15} | {'NAMA BARANG':<22} | {'STOK':>5} | {'STATUS':<11} | {'EXPIRED':<12} | {'KONDISI':<12}",
         "=" * lebar
     ]
 
@@ -1787,7 +1799,7 @@ def laporan_barang():
             stok_menipis += 1
 
         baris_laporan.append(
-            f"{id_barang:<9} | "
+            f"{id_barang:<15} | "
             f"{barang['nama_barang'][:22]:<22} | "
             f"{stok:>5} | "
             f"{status_stok:<11} | "
@@ -1822,7 +1834,7 @@ def laporan_barang():
                 total_masuk += jumlah
                 nama_barang = data_barang["barang"].get(kolom[2], {}).get("nama_barang", kolom[2])
                 daftar_masuk.append(
-                    f"{kolom[0]:<10} | {tanggal_masuk.strftime('%d-%m-%Y'):<12} | {kolom[2]:<8} | {nama_barang[:22]:<22} | +{jumlah:<5} | {kolom[4]}"
+                    f"{kolom[0]:<15} | {tanggal_masuk.strftime('%d-%m-%Y'):<12} | {kolom[2]:<8} | {nama_barang[:22]:<22} | +{jumlah:<5} | {kolom[4]}"
                 )
 
     baris_laporan.append(f"DAFTAR BARANG MASUK ({periode_teks})".center(lebar))
@@ -1849,7 +1861,7 @@ def laporan_barang():
                 total_keluar += jumlah
                 nama_barang = data_barang["barang"].get(kolom[2], {}).get("nama_barang", kolom[2])
                 daftar_keluar.append(
-                    f"{kolom[0]:<10} | {tanggal_keluar.strftime('%d-%m-%Y'):<12} | {kolom[2]:<8} | {nama_barang[:22]:<22} | -{jumlah:<5} | {kolom[4]}"
+                    f"{kolom[0]:<15} | {tanggal_keluar.strftime('%d-%m-%Y'):<12} | {kolom[2]:<8} | {nama_barang[:22]:<22} | -{jumlah:<5} | {kolom[4]}"
                 )
 
     baris_laporan.append("=" * lebar)
@@ -1924,11 +1936,11 @@ def peringatan_stok_otomatis():
     for kode_barang, barang in data_barang["barang"].items():
         status = status_stok_barang(barang)
         if status in ("HABIS", "MINIMUM"):
-            print(f"[{status:<7}] {kode_barang} | {barang['nama_barang']:<22} | Stok: {barang['stok']} | Min: {barang.get('stok_min', 5)}")
+            print(f"[{status:<7}] {kode_barang:<15} | {barang['nama_barang'][:25]:<25} | Stok: {barang['stok']:>3} | Min: {barang.get('stok_min', 5):>3}")
             ada_peringatan = True
     if not ada_peringatan:
         print("Semua stok barang dalam kondisi AMAN.")
-
+    
 def catat_barang_masuk(id_login):
     print("\n=== CATAT BARANG MASUK ===")
     if not data_barang["barang"]:
@@ -2126,7 +2138,7 @@ def kartu_stok_barang():
     print("=" * lebar)
 
 def stok_opname(id_login):
-    lebar = 82
+    lebar = 89
     print("\n" + "=" * lebar)
     print("STOK OPNAME (PENCOCOKAN STOK FISIK VS SISTEM)".center(lebar))
     print("=" * lebar)
@@ -2207,14 +2219,14 @@ def stok_opname(id_login):
         "BERITA ACARA STOK OPNAME SMK MART".center(lebar),
         f"Tanggal : {datetime.now().strftime('%d-%m-%Y %H:%M:%S')} | Petugas: {petugas}".center(lebar),
         "=" * lebar,
-        f"{'ID':<8} | {'NAMA BARANG':<22} | {'SISTEM':>7} | {'FISIK':>7} | {'SELISIH':>8} | {'CATATAN':<15}",
+        f"{'ID / BARCODE':<15} | {'NAMA BARANG':<22} | {'SISTEM':>7} | {'FISIK':>7} | {'SELISIH':>8} | {'CATATAN':<15}",
         "-" * lebar
     ]
 
     for item in hasil_opname:
         tanda_selisih = f"+{item['selisih']}" if item["selisih"] > 0 else str(item["selisih"])
         baris_laporan.append(
-            f"{item['id']:<8} | {item['nama'][:22]:<22} | {item['sistem']:>7} | "
+            f"{item['id']:<15} | {item['nama'][:22]:<22} | {item['sistem']:>7} | "
             f"{item['fisik']:>7} | {tanda_selisih:>8} | {item['catatan'][:15]:<15}"
         )
 
@@ -2224,7 +2236,7 @@ def stok_opname(id_login):
     simpan_teks_laporan(f"stok_opname_{datetime.now().strftime('%Y%m%d_%H%M%S')}.txt", isi_laporan)
 
 def laporan_nilai_persediaan():
-    lebar = 96
+    lebar = 103
     if not data_barang["barang"]:
         print("❗[INFO] Belum ada data barang yang tersimpan.")
         return
@@ -2234,7 +2246,7 @@ def laporan_nilai_persediaan():
         "LAPORAN NILAI PERSEDIAAN BARANG SMK MART".center(lebar),
         f"Tanggal Cetak: {datetime.now().strftime('%d-%m-%Y %H:%M:%S')}".center(lebar),
         "=" * lebar,
-        f"{'ID':<8} | {'NAMA BARANG':<22} | {'STOK':>5} | {'HARGA JUAL':>13} | {'NILAI JUAL':>15} | {'NILAI MODAL':>15}",
+        f"{'ID / BARCODE':<15} | {'NAMA BARANG':<22} | {'STOK':>5} | {'HARGA JUAL':>13} | {'NILAI JUAL':>15} | {'NILAI MODAL':>15}",
         "-" * lebar
     ]
 
@@ -2255,7 +2267,7 @@ def laporan_nilai_persediaan():
         total_nilai_modal += nilai_modal
 
         baris_laporan.append(
-            f"{id_barang:<8} | {barang['nama_barang'][:22]:<22} | {stok:>5} | "
+            f"{id_barang:<15} | {barang['nama_barang'][:22]:<22} | {stok:>5} | "
             f"{rupiah(harga_jual):>13} | {rupiah(nilai_jual):>15} | {rupiah(nilai_modal):>15}"
         )
 
