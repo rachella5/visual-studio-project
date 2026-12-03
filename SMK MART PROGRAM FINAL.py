@@ -1,3 +1,4 @@
+
 from pathlib import Path
 import difflib
 import hashlib
@@ -7,7 +8,11 @@ from datetime import datetime, timedelta
 import copy
 import getpass
 import shutil
+<<<<<<< HEAD
 import textwrap
+=======
+import matplotlib.pyplot as plt
+>>>>>>> f4e2a168d6443d0b1fb24d8b234fa6b647364cee
 
 LOKASI_SCRIPT_INI = Path(__file__).resolve().parent                                            
 BASE_DIR = LOKASI_SCRIPT_INI / "SMK_MART_Python"
@@ -1690,6 +1695,8 @@ def cek_dan_urutkan_expired():
     print(f"Barang normal          : {total_normal}")
     print("=" * lebar)
           
+
+
 def riwayat_stok():
     lebar = 96
     print("\n" + "=" * lebar)
@@ -2481,6 +2488,49 @@ def format_struk(data_transaksi):
       garis
       ] 
     return "\n".join(baris)
+
+def tampilkan_diagram_batang_kasir():
+    
+    print("\n" + "=" * 50)
+    print("MENGHASILKAN DIAGRAM BATANG PENJUALAN".center(50))
+    print("=" * 50)
+
+    if not data_barang.get("transaksi"):
+        print("⚠️ [INFO] Belum ada data transaksi penjualan untuk dibuatkan diagram.")
+        return
+
+    # Mengumpulkan jumlah terjual per barang dari seluruh transaksi
+    rekomendasi_barang = {}
+    for transaksi in data_barang["transaksi"]:
+        for item in transaksi.get("item", []):
+            nama = item.get("nama_barang", "Barang")
+            jumlah = int(item.get("jumlah", 0))
+            rekomendasi_barang[nama] = rekomendasi_barang.get(nama, 0) + jumlah
+
+    if not rekomendasi_barang:
+        print("⚠️ [INFO] Belum ada item barang yang terjual.")
+        return
+
+    # Mengurutkan dan mengambil 5 barang teratas (Top 5)
+    data_terurut = sorted(rekomendasi_barang.items(), key=lambda x: x[1], reverse=True)[:5]
+    nama_barang = [item[0] for item in data_terurut]
+    jumlah_terjual = [item[1] for item in data_terurut]
+
+    # Konfigurasi Tampilan Diagram Batang
+    plt.figure(figsize=(9, 5))
+    warna_batang = ['#3498db', '#2ecc71', '#e74c3c', '#f1c40f', '#9b59b6']
+    
+    plt.bar(nama_barang, jumlah_terjual, color=warna_batang, edgecolor='black', alpha=0.85)
+    
+    plt.title("Diagram Batang: 5 Produk Terlaris di SMK MART", fontsize=14, fontweight='bold', pad=15)
+    plt.xlabel("Nama Barang", fontsize=11, fontweight='bold')
+    plt.ylabel("Total Terjual (Unit)", fontsize=11, fontweight='bold')
+    
+    plt.grid(axis='y', linestyle='--', alpha=0.6)
+    plt.tight_layout()
+
+    print("📈 Membuka jendela grafik diagram batang...")
+    plt.show()
     
 def cetak_struk(data_transaksi):
     isi = format_struk(data_transaksi)
@@ -3178,6 +3228,36 @@ def rekomendasi_barang_terlaris():
     print("Data rekomendasi berdasarkan seluruh riwayat transaksi.")
     print("=" * lebar)
 
+def hapus_item_keranjang(keranjang):
+   
+    if not keranjang:
+        print("\n⚠️ [INFO] Keranjang belanjaan masih kosong.")
+        return False
+
+    print("\n" + "-" * 40)
+    print("ISI KERANJANG SAAT INI:")
+    print("-" * 40)
+    for i, item in enumerate(keranjang, start=1):
+        print(f"{i}. {item['nama_barang']} - Jumlah: {item['jumlah']} - Subtotal: Rp {item['subtotal']:,}")
+    print("-" * 40)
+
+    try:
+        pilihan = int(input("Pilih nomor item yang ingin dihapus (0 untuk batal): "))
+        if pilihan == 0:
+            print("Batal menghapus item.")
+            return False
+        
+        if 1 <= pilihan <= len(keranjang):
+            item_dihapus = keranjang.pop(pilihan - 1)
+            print(f"✅ Berhasil menghapus '{item_dihapus['nama_barang']}' dari keranjang.")
+            return True
+        else:
+            print("⚠️ [ERROR] Nomor item tidak valid.")
+            return False
+    except ValueError:
+        print("⚠️ [ERROR] Masukkan angka yang valid.")
+        return False
+
 
 # ==========================================
 # PENGATURAN MENU (ROLE)
@@ -3622,10 +3702,20 @@ def menu_kasir(id_login):
         print("3. Lihat & Cari Barang")
         print("4. Cetak Ulang Struk & Riwayat Tanggal")
         print("5. Rekomendasi 5 Barang Terlaris")
+<<<<<<< HEAD
         print("6. Ganti Password")
         print("7. Retur Penjualan")
         print("8. Laporan Retur Penjualan")  
         print("0. Logout")
+=======
+        print("6. Tampilkan Diagram Batang Penjualan")  # <--- Menu Anyar Diagram 
+        print("7. Ganti Password")
+        print("8. Retur Penjualan")
+        print("9. Hapus Item Keranjang")
+        print("10. Diagram Batang")
+        print("0. Logout")
+        
+>>>>>>> f4e2a168d6443d0b1fb24d8b234fa6b647364cee
         pilih = input("Pilih fitur yang ingin digunakan (0-8): ").strip()
         if pilih == "1":
             tampilkan_ringkasan_login(id_login)
@@ -3639,11 +3729,20 @@ def menu_kasir(id_login):
         elif pilih == "5":
             rekomendasi_barang_terlaris()
         elif pilih == "6":
-            ganti_password_sendiri(id_login)
+            tampilkan_diagram_batang_kasir()  # <--- Memanggil fungsi diagram batang
         elif pilih == "7":
+            ganti_password_sendiri(id_login)
+        elif pilih == "8":
             retur_penjualan(id_login)
+<<<<<<< HEAD
         elif pilih == "8":                
             laporan_retur_penjualan()
+=======
+        elif pilih == "9":
+            hapus_item_keranjang()
+        elif pilih == "10":
+            tampilkan_diagram_batang_kasir()
+>>>>>>> f4e2a168d6443d0b1fb24d8b234fa6b647364cee
         elif pilih == "0":
             catat_log("kasir", "Logout dari sistem", kasir[1]["username"])
             print("\n" + "=" * 64)
@@ -3651,7 +3750,9 @@ def menu_kasir(id_login):
             print("=" * 64)
             break
         else:
-            print("Pilihan tidak valid.")
+            print("⚠️ [ERROR] Pilihan tidak valid.")
+
+
 
 def main():
     lebar = 64
