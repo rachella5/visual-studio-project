@@ -796,10 +796,10 @@ def hapus_pengguna(admin_login):
           print("=" * lebar)   
           catat_log("admin", f"Menghapus pengguna {pengguna_dihapus['nama']} ({id_pengguna})")
      
-        else:
-         print("=" * lebar)
-         print("⚠️ [ERROR] ID pengguna tidak ditemukan.")
-         print("=" * lebar)
+    else:
+        print("=" * lebar)
+        print("⚠️ [ERROR] ID pengguna tidak ditemukan.")
+        print("=" * lebar)
             
 def cari_pengguna():
  lebar = 108
@@ -1308,14 +1308,6 @@ def tampilkan_barang():
     for i in range(jumlah_data - 1, 0, -1):
         semua_barang[0], semua_barang[i] = semua_barang[i], semua_barang[0]
         heapify(semua_barang, i, 0)
-
-    print(
-            f"{'ID':<7} | {'NAMA BARANG':<18} | {'KATEGORI':<15} | {'STOK':>4} | "
-            f"{'HARGA PABRIK':>12} | {'HARGA JUAL':>12} | {'LABA LAMA':>11} | {'LABA BARU':>11} | "
-            f"{'EXPIRED':<10} | {'STATUS DISKON':<16}"
-        )
-    
-    print("-" * lebar)
 
     print(
         f"{'ID / BARCODE':<15} | {'NAMA BARANG':<18} | {'KATEGORI':<15} | {'STOK':>4} | "
@@ -2722,10 +2714,6 @@ def transaksi_penjualan(kasir):
                 print("⚠️[ERROR] Jumlah melebihi stok tersedia.")
             continue
 
-        if id_barang not in data_barang["barang"]:
-            print("⚠️[ERROR] ID barang tidak ditemukan.")
-            continue
-
         kode_ditemukan = cari_kode_barang_barcode(id_barang)
         if not kode_ditemukan:
             print("⚠️[ERROR] ID / Barcode barang tidak ditemukan.")
@@ -2926,7 +2914,13 @@ def retur_penjualan(id_login):
 
     tanggal_transaksi_teks = transaksi["tanggal"].split(" ")[0].strip()
     format_tanggal = "%Y-%m-%d" if len(tanggal_transaksi_teks.split("-")[0]) == 4 else "%d-%m-%Y"
-    tanggal_transaksi = datetime.strptime(tanggal_transaksi_teks, format_tanggal).date()
+
+    try:
+        tanggal_transaksi = datetime.strptime(tanggal_transaksi_teks, format_tanggal).date()
+    except ValueError:
+        print("⚠️[ERROR] Format tanggal pada data transaksi tidak valid.")
+        return
+    
     selisih_hari = (datetime.now().date() - tanggal_transaksi).days
 
     if selisih_hari > 3:
