@@ -3510,6 +3510,7 @@ def menu_kasir(id_login):
         print("7. Ganti Password")
         print("8. Retur Penjualan")
         print("9. Hapus Item Keranjang")
+        print("10. Diagram Batang")
         print("0. Logout")
         
         pilih = input("Pilih fitur yang ingin digunakan (0-8): ").strip()
@@ -3532,6 +3533,8 @@ def menu_kasir(id_login):
             retur_penjualan(id_login)
         elif pilih == "9":
             hapus_item_keranjang()
+        elif pilih == "10":
+            tampilkan_diagram_batang_kasir()
         elif pilih == "0":
             catat_log("kasir", "Logout dari sistem", kasir[1]["username"])
             print("\n" + "=" * 64)
