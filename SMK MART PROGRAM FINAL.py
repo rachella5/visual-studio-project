@@ -3334,7 +3334,7 @@ def submenu_laporan_admin():
         print("4. Riwayat Perubahan Stok")
         print("5. Hapus Transaksi Penjualan")
         print("6. Laporan Nilai Persediaan")
-        print("7.  Laporan Retur Penjualan")
+        print("7. Laporan Retur Penjualan")
         print("0. Kembali")
         pilih = input("Pilih fitur (0-7): ").strip()
         if pilih == "0":
