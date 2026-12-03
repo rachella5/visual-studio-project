@@ -2500,12 +2500,11 @@ def transaksi_penjualan(kasir):
         return
     keranjang = {}
     print("\n=== TRANSAKSI PENJUALAN ===")
-    print("Masukkan ID barang, ketik 'selesai' untuk bayar, 'batal' untuk membatalkan.")
+    print("Masukkan ID/Barcode barang, atau ketik: 'ubah' (edit jumlah), 'hapus' (hapus 1 item), 'selesai' (bayar), 'batal'.")
     while True:
         tampilkan_barang()
         tampil_keranjang(keranjang)
-        id_barang = input("ID barang / selesai / batal: ").strip().upper()
-
+        id_barang = input("ID/Barcode / ubah / hapus / selesai / batal: ").strip().upper()
         if id_barang == "BATAL":
             print("Transaksi dibatalkan. Stok tidak berubah.")
             return
