@@ -2062,11 +2062,52 @@ def catat_barang_masuk(id_login):
     catat_log("gudang", f"BARANG MASUK {id_masuk} {id_barang} +{jumlah} dari {pemasok}", petugas)
     print(f"✅[SUKSES] {id_masuk} tersimpan. Stok '{barang['nama_barang']}' sekarang: {barang['stok']}.")
 
+def catat_barang_keluar_otomatis(id_barang, jumlah, alasan, keterangan, petugas):
+    barang = data_barang["barang"].get(id_barang)
+    if not barang:
+        return
+    stok_sebelum = int(barang["stok"])
+    stok_sesudah = max(0, stok_sebelum - jumlah)
+    barang["stok"] = stok_sesudah
+
+    id_keluar = buat_id_file_otomatis(FILE_KELUAR, "KELUAR")
+    tanggal_iso = datetime.now().strftime("%Y-%m-%d")
+    baris_keluar = f"{id_keluar}|{tanggal_iso}|{id_barang}|{jumlah}|{alasan}|{keterangan}|{petugas}\n"
+    with FILE_KELUAR.open("a", encoding="utf-8") as file_keluar:
+        file_keluar.write(baris_keluar)
+
+    list_riwayat_stok.append({
+        "id_barang": id_barang,
+        "nama_barang": barang["nama_barang"],
+        "jenis": f"Keluar Pabrik ({id_keluar} - {alasan})",
+        "jumlah": jumlah,
+        "stok_sebelum": stok_sebelum,
+        "stok_sesudah": stok_sesudah
+    })
+    catat_log("gudang", f"BARANG KELUAR {id_keluar} {id_barang} -{jumlah} ({alasan}: {keterangan})", petugas)
+
 def catat_barang_keluar(id_login):
-    print("\n=== CATAT BARANG KELUAR (NON-PENJUALAN) ===")
+    print("\n=== CATAT BARANG KELUAR (NON-PENJUALAN / KLAIM PABRIK) ===")
     if not data_barang["barang"]:
         print("⚠️[ERROR] Belum ada data barang.")
         return
+
+    # <--- BARU: Tampilkan daftar barang yang sudah expired agar petugas gudang langsung tahu
+    hari_ini = datetime.now().date()
+    barang_expired_list = []
+    for kode, item in data_barang["barang"].items():
+        try:
+            tgl_exp = datetime.strptime(item.get("expired", "31-12-2099"), "%d-%m-%Y").date()
+            if tgl_exp <= hari_ini and int(item["stok"]) > 0:
+                barang_expired_list.append((kode, item["nama_barang"], item["stok"], item["expired"]))
+        except ValueError:
+            pass
+
+    if barang_expired_list:
+        print("\n⚠️ [DAFTAR PRODUK SUDAH EXPIRED DI STOK - SIAP RETUR KE PABRIK]")
+        for kode, nama, stok, exp in barang_expired_list:
+            print(f"   • {kode} | {nama} | Stok: {stok} unit | Expired: {exp}")
+        print("-" * 65)
 
     tampilkan_barang()
     input_keluar = input_wajib("Scan Barcode atau masukkan kode barang (contoh BRG001): ")
@@ -2094,16 +2135,17 @@ def catat_barang_keluar(id_login):
             break
         print("⚠️[ERROR] Alasan harus salah satu dari: RUSAK, KADALUARSA, RETUR, atau LAINNYA.")
 
-    keterangan = input_wajib("Keterangan detail: ")
+    keterangan = input_wajib("Keterangan detail (misal: Kirim ke pabrik PT Sumber Makmur untuk ganti produk): ")
 
     id_keluar = buat_id_file_otomatis(FILE_KELUAR, "KELUAR")
     tanggal_iso = datetime.now().strftime("%Y-%m-%d")
     petugas = data_pengguna["pengguna"][id_login]["username"]
 
-    if not konfirmasi_default(f"Konfirmasi catat barang keluar -{jumlah} unit untuk '{barang['nama_barang']}' ({alasan})?"): 
+    if not konfirmasi_default(f"Konfirmasi catat barang keluar -{jumlah} unit untuk '{barang['nama_barang']}' ({alasan})?"):
         print("❗ [INFO] Pencatatan barang keluar dibatalkan.")
         return
 
+    # 1. Kurangi stok saat dikirim keluar ke pabrik
     barang["stok"] = stok_sebelum - jumlah
     if not simpan_data():
         barang["stok"] = stok_sebelum
@@ -2126,6 +2168,42 @@ def catat_barang_keluar(id_login):
     catat_log("gudang", f"BARANG KELUAR {id_keluar} {id_barang} -{jumlah} ({alasan})", petugas)
     print(f"✅[SUKSES] {id_keluar} tersimpan. Stok '{barang['nama_barang']}' sekarang: {barang['stok']}.")
 
+    # <--- BARU: Alur klaim pengganti dari pabrik untuk produk KADALUARSA / RETUR
+    if alasan in ("KADALUARSA", "RETUR"):
+        if konfirmasi_default(f"Apakah pabrik langsung memberikan {jumlah} unit produk pengganti baru ke stok gudang?"):
+            while True:
+                exp_baru = input_wajib("Masukkan tanggal expired produk pengganti (DD-MM-YYYY): ").strip()
+                try:
+                    tgl_cek = datetime.strptime(exp_baru, "%d-%m-%Y").date()
+                    if tgl_cek <= hari_ini:
+                        print("⚠️ [ERROR] Tanggal expired pengganti harus lebih dari hari ini.")
+                        continue
+                    break
+                except ValueError:
+                    print("⚠️ [ERROR] Format tanggal tidak valid (contoh: 25-12-2027).")
+
+            stok_setelah_keluar = int(barang["stok"])
+            barang["stok"] = stok_setelah_keluar + jumlah
+            barang["expired"] = exp_baru
+            barang["status"] = "Aktif"
+            simpan_data()
+
+            id_masuk = buat_id_file_otomatis(FILE_MASUK, "MASUK")
+            baris_masuk = f"{id_masuk}|{tanggal_iso}|{id_barang}|{jumlah}|Pengganti Pabrik ({id_keluar})|{petugas}\n"
+            with FILE_MASUK.open("a", encoding="utf-8") as file_masuk:
+                file_masuk.write(baris_masuk)
+
+            list_riwayat_stok.append({
+                "id_barang": id_barang,
+                "nama_barang": barang["nama_barang"],
+                "jenis": f"Pengganti Pabrik ({id_masuk})",
+                "jumlah": jumlah,
+                "stok_sebelum": stok_setelah_keluar,
+                "stok_sesudah": int(barang["stok"])
+            })
+            catat_log("gudang", f"PENGGANTI PABRIK {id_masuk} {id_barang} +{jumlah} (Exp: {exp_baru})", petugas)
+            print(f"✅[SUKSES] Pengganti pabrik diterima! Stok '{barang['nama_barang']}' kembali menjadi {barang['stok']} unit (Expired baru: {exp_baru}).")
+    
 def kartu_stok_barang():
     input_kartu = input_wajib("Scan Barcode atau masukkan kode barang untuk Kartu Stok (contoh BRG001): ")
     id_barang = cari_kode_barang_barcode(input_kartu) or input_kartu.upper()
@@ -2529,11 +2607,21 @@ def format_struk(data_transaksi):
     return "\n".join(baris)
 
 def tampilkan_diagram_batang_kasir():
-    print("\n" + "=" * 56)
-    print("GRAFIK PENJUALAN KASIR (7 HARI TERAKHIR)".center(56))
-    print("=" * 56)
-    print("Pilih Mode Grafik:")
-    print("1. Pendapatan Harian (Rp)")
+    print("\n" + "=" * 62)
+    print("GRAFIK DIAGRAM BATANG PENJUALAN".center(62))
+    print("=" * 62)
+    # <--- BARU: menu pilihan periode (Per Minggu vs Per Bulan)
+    print("Pilih Periode Grafik:")
+    print("1. Per Minggu (Minggu 1, Minggu 2, Minggu 3, Minggu 4, Minggu 5)")
+    print("2. Per Bulan (Januari - Desember)")
+    periode = input("Pilih periode grafik (1-2): ").strip()
+
+    if periode not in ("1", "2"):
+        print("⚠️ [ERROR] Pilihan periode grafik tidak valid.")
+        return
+
+    print("\nPilih Mode Nilai Grafik:")
+    print("1. Pendapatan (Rp)")
     print("2. Jumlah Transaksi")
     mode = input("Pilih mode grafik (1-2): ").strip()
 
@@ -2541,57 +2629,75 @@ def tampilkan_diagram_batang_kasir():
         print("⚠️ [ERROR] Pilihan mode grafik tidak valid.")
         return
 
-    hari_ini = datetime.now().date()
-    singkatan_hari = ("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
+    sekarang = datetime.now().date()
+    nama_bulan = [  # <--- BARU: daftar nama bulan Indonesia
+        "Januari", "Februari", "Maret", "April", "Mei", "Juni",
+        "Juli", "Agustus", "September", "Oktober", "November", "Desember"
+    ]
 
-    # Siapkan 7 hari terakhir (6 hari lalu s.d. hari ini)
-    daftar_tanggal = [hari_ini - timedelta(days=selisih) for selisih in range(6, -1, -1)]
-    rekap_harian = {
-        tanggal: {"pendapatan": 0, "jumlah_transaksi": 0}
-        for tanggal in daftar_tanggal
-    }
+    if periode == "1":  # <--- BARU: logika pengelompokan Minggu 1 s.d. Minggu 5
+        label_sumbu_x = ["Minggu 1", "Minggu 2", "Minggu 3", "Minggu 4", "Minggu 5"]
+        nilai_batang = [0] * 5
+        indeks_aktif = min((sekarang.day - 1) // 7, 4)
 
-    for transaksi in data_barang.get("transaksi", []):
-        try:
-            tanggal_transaksi = datetime.strptime(
-                transaksi["tanggal"], "%d-%m-%Y %H:%M:%S"
-            ).date()
-        except (ValueError, KeyError):
-            continue
+        for transaksi in data_barang.get("transaksi", []):
+            try:
+                tgl_trx = datetime.strptime(
+                    transaksi["tanggal"], "%d-%m-%Y %H:%M:%S"
+                ).date()
+            except (ValueError, KeyError):
+                continue
 
-        if tanggal_transaksi in rekap_harian:
-            rekap_harian[tanggal_transaksi]["pendapatan"] += int(transaksi.get("total", 0))
-            rekap_harian[tanggal_transaksi]["jumlah_transaksi"] += 1
+            if tgl_trx.year == sekarang.year and tgl_trx.month == sekarang.month:
+                idx_minggu = min((tgl_trx.day - 1) // 7, 4)
+                if mode == "1":
+                    nilai_batang[idx_minggu] += int(transaksi.get("total", 0))
+                else:
+                    nilai_batang[idx_minggu] += 1
 
-    label_sumbu_x = []
-    nilai_batang = []
+        warna_batang = ["#10b981" if i == indeks_aktif else "#155b78" for i in range(5)]
+        judul_periode = f"PER MINGGU ({nama_bulan[sekarang.month - 1].upper()} {sekarang.year})"
+        ket_hijau = "batang hijau menandakan minggu berjalan"
+        lebar_batang = 0.42
+    else:  # <--- BARU: logika pengelompokan Januari s.d. Desember
+        label_sumbu_x = nama_bulan
+        nilai_batang = [0] * 12
+        indeks_aktif = sekarang.month - 1
+
+        for transaksi in data_barang.get("transaksi", []):
+            try:
+                tgl_trx = datetime.strptime(
+                    transaksi["tanggal"], "%d-%m-%Y %H:%M:%S"
+                ).date()
+            except (ValueError, KeyError):
+                continue
+
+            if tgl_trx.year == sekarang.year:
+                idx_bulan = tgl_trx.month - 1
+                if mode == "1":
+                    nilai_batang[idx_bulan] += int(transaksi.get("total", 0))
+                else:
+                    nilai_batang[idx_bulan] += 1
+
+        warna_batang = ["#10b981" if i == indeks_aktif else "#155b78" for i in range(12)]
+        judul_periode = f"PER BULAN (JANUARI - DESEMBER {sekarang.year})"
+        ket_hijau = "batang hijau menandakan bulan berjalan"
+        lebar_batang = 0.52
+
+    # <--- DIUBAH: pembentukan label angka di atas batang memakai nilai_batang
     label_atas_batang = []
-
-    for tanggal in daftar_tanggal:
-        if tanggal == hari_ini:
-            label_sumbu_x.append(f"{tanggal.strftime('%d/%m')}\n(Hari Ini)")
-        else:
-            nama_hari = singkatan_hari[tanggal.weekday()]
-            label_sumbu_x.append(f"{nama_hari}\n{tanggal.strftime('%d/%m')}")
-
+    for nilai in nilai_batang:
         if mode == "1":
-            pendapatan = rekap_harian[tanggal]["pendapatan"]
-            nilai_batang.append(pendapatan)
-            if pendapatan == 0:
+            if nilai == 0:
                 label_atas_batang.append("Rp 0")
-            elif pendapatan >= 1000:
-                label_atas_batang.append(f"Rp {round(pendapatan / 1000):,}rb".replace(",", "."))
+            elif nilai >= 1000:
+                label_atas_batang.append(f"Rp {round(nilai / 1000):,}rb".replace(",", "."))
             else:
-                label_atas_batang.append(rupiah(pendapatan))
+                label_atas_batang.append(rupiah(nilai))
         else:
-            jumlah_trx = rekap_harian[tanggal]["jumlah_transaksi"]
-            nilai_batang.append(jumlah_trx)
-            label_atas_batang.append(f"{jumlah_trx} trx")
+            label_atas_batang.append(f"{nilai} trx")
 
-    # Warna sama dengan C#: 6 hari lalu biru tua (#155b78), hari ini hijau (#10b981)
-    warna_batang = ["#155b78"] * 6 + ["#10b981"]
-
-    fig, ax = plt.subplots(figsize=(10.5, 5.2))
+    fig, ax = plt.subplots(figsize=(11.5, 5.4))  # <--- DIUBAH: ukuran figure sedikit diperlebar untuk 12 bulan
     fig.patch.set_facecolor("white")
     ax.set_facecolor("white")
 
@@ -2599,7 +2705,7 @@ def tampilkan_diagram_batang_kasir():
         label_sumbu_x,
         nilai_batang,
         color=warna_batang,
-        width=0.42,
+        width=lebar_batang,  # <--- DIUBAH: lebar batang dinamis (0.42 mingguan, 0.52 bulanan)
         zorder=3
     )
 
@@ -2607,7 +2713,6 @@ def tampilkan_diagram_batang_kasir():
     batas_atas = nilai_maks * 1.22 if nilai_maks > 0 else 5
     ax.set_ylim(0, batas_atas)
 
-    # Tampilkan teks nilai tepat di atas setiap batang
     jarak_teks = batas_atas * 0.02
     for rect, teks_label in zip(batang, label_atas_batang):
         tinggi = rect.get_height()
@@ -2617,14 +2722,13 @@ def tampilkan_diagram_batang_kasir():
             teks_label,
             ha="center",
             va="bottom",
-            fontsize=9,
+            fontsize=8.5,
             fontweight="bold",
             color="#334155"
         )
 
-    # Format sumbu Y agar sesuai C# (Rp ...k untuk mode 1, bilangan bulat untuk mode 2)
     if mode == "1":
-        teks_mode = "Mode: Pendapatan Harian (Rp)"
+        teks_mode = "Mode: Pendapatan (Rp)"
         ax.yaxis.set_major_formatter(
             plt.FuncFormatter(
                 lambda nilai, pos: "Rp 0" if nilai == 0 else f"Rp {int(round(nilai / 1000))}k"
@@ -2635,14 +2739,17 @@ def tampilkan_diagram_batang_kasir():
         ax.yaxis.set_major_locator(plt.MaxNLocator(integer=True))
 
     ax.set_title(
-        f"GRAFIK PENJUALAN KASIR (7 HARI TERAKHIR)  |  {teks_mode}\n"
-        "Tren harian pendapatan / jumlah transaksi kasir (batang hijau menandakan performa hari ini)",
+        f"GRAFIK PENJUALAN {judul_periode}  |  {teks_mode}\n"  # <--- DIUBAH: judul dinamis sesuai periode
+        f"Tren pendapatan / jumlah transaksi ({ket_hijau})",
         loc="left",
         fontsize=11,
         fontweight="bold",
         color="#1e293b",
         pad=14
     )
+
+    if periode == "2":  # <--- BARU: miringkan label bulan agar 12 nama bulan tidak bertumpuk
+        plt.xticks(rotation=25, ha="right")
 
     ax.spines["top"].set_visible(False)
     ax.spines["right"].set_visible(False)
@@ -2982,6 +3089,7 @@ def retur_penjualan(id_login):
             print("❗[INFO] Retur penjualan dibatalkan.")
             return
 
+        # --- Di dalam cabang: if jenis_retur == "2": (Retur Seluruh Transaksi) ---
         item_diretur = list(transaksi["item"])
         for item in item_diretur:
             id_barang = item["id_barang"]
@@ -2992,11 +3100,16 @@ def retur_penjualan(id_login):
                 list_riwayat_stok.append({
                     "id_barang": id_barang,
                     "nama_barang": item["nama_barang"],
-                    "jenis": f"Retur Penjualan ({nomor})",
+                    "jenis": f"Retur Masuk Gudang ({nomor})",  # <--- DIUBAH: label riwayat stok
                     "jumlah": jumlah,
                     "stok_sebelum": stok_awal,
                     "stok_sesudah": stok_awal + jumlah
                 })
+                # <--- BARU: langsung catat barang keluar ke pabrik untuk klaim pengganti
+                catat_barang_keluar_otomatis(
+                    id_barang, jumlah, "RETUR",
+                    f"Dikembalikan ke pabrik untuk ganti produk ({nomor})", petugas
+                )
 
         data_barang["transaksi"].remove(transaksi)
         if simpan_data():
@@ -3034,6 +3147,7 @@ def retur_penjualan(id_login):
             print("❗[INFO] Retur penjualan dibatalkan.")
             return
 
+        # --- Di dalam cabang: elif jenis_retur == "1": (Retur Sebagian Item) ---
         nama_barang_retur = item_target["nama_barang"]
         if id_barang_retur in data_barang["barang"]:
             stok_awal = int(data_barang["barang"][id_barang_retur]["stok"])
@@ -3041,11 +3155,16 @@ def retur_penjualan(id_login):
             list_riwayat_stok.append({
                 "id_barang": id_barang_retur,
                 "nama_barang": nama_barang_retur,
-                "jenis": f"Retur Sebagian ({nomor})",
+                "jenis": f"Retur Masuk Gudang ({nomor})",  # <--- DIUBAH: label riwayat stok
                 "jumlah": qty_retur,
                 "stok_sebelum": stok_awal,
                 "stok_sesudah": stok_awal + qty_retur
             })
+            # <--- BARU: langsung catat barang keluar ke pabrik untuk klaim pengganti
+            catat_barang_keluar_otomatis(
+                id_barang_retur, qty_retur, "RETUR",
+                f"Dikembalikan ke pabrik untuk ganti produk ({nomor})", petugas
+            )
 
         if qty_retur == maks_qty:
             transaksi["item"].remove(item_target)
