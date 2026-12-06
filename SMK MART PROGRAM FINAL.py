@@ -17,6 +17,7 @@ DATA_DIR = BASE_DIR / "data"
 FOLDER_STRUK = BASE_DIR / "struk"
 FOLDER_LAPORAN = BASE_DIR / "laporan"
 FOLDER_BACKUP = BASE_DIR / "backup_data"
+FILE_FIFO = DATA_DIR / "fifo_stok.txt"
 
 BASE_DIR.mkdir(parents=True, exist_ok=True)
 DATA_DIR.mkdir(parents=True, exist_ok=True)
@@ -259,6 +260,15 @@ def pilih_kategori_valid(izin_tambah=True):
                 print("❗ [INFO] Silakan ketik ulang kategori sesuai daftar yang tersedia.")
         else:
             print("❗ [INFO] Pilih salah satu kategori yang tersedia di atas (hubungi Admin untuk tambah kategori).")
+
+def migrasi_harga_barang():
+    for barang in data_barang.get("barang", {}).values():
+        harga_jual = int(barang.get("harga_jual", barang.get("harga", 0)))
+        harga_pabrik = int(barang.get("harga_pabrik", harga_jual))
+        barang["harga"] = harga_jual
+        barang["harga_jual"] = harga_jual
+        barang["harga_pabrik"] = harga_pabrik
+        barang.setdefault("laba_lama", harga_jual - harga_pabrik)
 
 def muat_data():
     global data_barang, data_pengguna, list_riwayat_stok, data_kategori
@@ -2000,12 +2010,10 @@ def catat_barang_masuk(id_login):
     jumlah = input_angka("Jumlah barang masuk (> 0): ", minimum=1)
     pemasok = input_wajib("Nama pemasok: ")
 
-    data_lama = copy.deepcopy(barang)
     pabrik_sekarang = ambil_harga_pabrik(barang)
     jual_sekarang = ambil_harga_jual(barang)
     laba_sekarang = hitung_laba(pabrik_sekarang, jual_sekarang)
 
-    # Menawarkan SPLDV di bagian pengaturan harga & laba barang masuk
     if konfirmasi_default("Gunakan analisis SPLDV untuk menghitung harga satuan paket sebelum input harga?"):
         analisis_spldv_harga_barang()
 
@@ -2020,8 +2028,6 @@ def catat_barang_masuk(id_login):
         print("❗ [INFO] Pencatatan barang masuk dibatalkan.")
         return
 
-    # Konsep FIFO Laba:
-    # Stok lama tetap membawa laba_lama, sedangkan stok baru memakai laba_per_barang baru
     if (pabrik_baru != pabrik_sekarang) or (jual_baru != jual_sekarang):
         barang["stok_lama_fifo"] = stok_sebelum
         barang["harga_pabrik_lama"] = pabrik_sekarang
@@ -2039,6 +2045,26 @@ def catat_barang_masuk(id_login):
     id_masuk = buat_id_file_otomatis(FILE_MASUK, "MASUK")
     tanggal_iso = datetime.now().strftime("%Y-%m-%d")
     petugas = data_pengguna["pengguna"][id_login]["username"]
+
+    # Simpan antrean batch FIFO ke fifo_stok.txt agar sinkron dengan C#
+    semua_batch = baca_semua_batch_fifo()
+    sudah_ada = any(b["kode"].casefold() == id_barang.casefold() and b["sisa"] > 0 for b in semua_batch)
+    if not sudah_ada and stok_sebelum > 0:
+        semua_batch.append({
+            "kode": id_barang,
+            "sisa": stok_sebelum,
+            "harga_pabrik": pabrik_sekarang,
+            "harga_jual": jual_sekarang,
+            "tanggal": tanggal_iso
+        })
+    semua_batch.append({
+        "kode": id_barang,
+        "sisa": jumlah,
+        "harga_pabrik": pabrik_baru,
+        "harga_jual": jual_baru,
+        "tanggal": tanggal_iso
+    })
+    simpan_semua_batch_fifo(semua_batch)
 
     barang["stok"] = stok_sebelum + jumlah
     if not simpan_data():
@@ -2499,21 +2525,85 @@ def ambil_harga_pabrik(barang):
 def ambil_harga_jual(barang):
     return barang.get("harga_jual", barang.get("harga", 0))
 
-def hitung_diskon_expired(barang):
-    hari_ini = datetime.now().date()
+def baca_semua_batch_fifo():
+    hasil = []
+    if not FILE_FIFO.exists():
+        return hasil
+    for baris in FILE_FIFO.read_text(encoding="utf-8").splitlines():
+        if not baris.strip():
+            continue
+        kolom = baris.split("|")
+        if len(kolom) < 4:
+            continue
+        sisa = int(kolom[1]) if kolom[1].strip().isdigit() else 0
+        if sisa <= 0:
+            continue
+        hasil.append({
+            "kode": kolom[0].strip(),
+            "sisa": sisa,
+            "harga_pabrik": int(kolom[2].strip()),
+            "harga_jual": int(kolom[3].strip()),
+            "tanggal": kolom[4].strip() if len(kolom) > 4 else datetime.now().strftime("%Y-%m-%d")
+        })
+    return hasil
 
+def simpan_semua_batch_fifo(daftar_batch):
+    baris = [
+        f"{b['kode']}|{b['sisa']}|{b['harga_pabrik']}|{b['harga_jual']}|{b['tanggal']}"
+        for b in daftar_batch if b["sisa"] > 0
+    ]
+    FILE_FIFO.write_text("\n".join(baris) + ("\n" if baris else ""), encoding="utf-8")
+
+def ambil_harga_jual_fifo(id_barang, barang):
+    for b in baca_semua_batch_fifo():
+        if b["kode"].casefold() == id_barang.casefold() and b["sisa"] > 0:
+            return b["harga_jual"]
+    return ambil_harga_jual(barang)
+
+def hitung_fifo_qty(id_barang, barang, qty_beli, diskon_persen=0):
+    batches = [b for b in baca_semua_batch_fifo() if b["kode"].casefold() == id_barang.casefold() and b["sisa"] > 0]
+    pabrik_def = ambil_harga_pabrik(barang)
+    jual_def = ambil_harga_jual(barang)
+
+    if not batches:
+        pot = round(jual_def * diskon_persen / 100)
+        ha = jual_def - pot
+        return ha * qty_beli, ha, pabrik_def * qty_beli
+
+    sisa = qty_beli
+    total_sub = 0
+    total_modal = 0
+    for b in batches:
+        if sisa <= 0:
+            break
+        ambil = min(sisa, b["sisa"])
+        pot = round(b["harga_jual"] * diskon_persen / 100)
+        ha = b["harga_jual"] - pot
+        total_sub += ha * ambil
+        total_modal += b["harga_pabrik"] * ambil
+        sisa -= ambil
+
+    if sisa > 0:
+        pot = round(jual_def * diskon_persen / 100)
+        ha = jual_def - pot
+        total_sub += ha * sisa
+        total_modal += pabrik_def * sisa
+
+    rata_ha = round(total_sub / qty_beli) if qty_beli > 0 else 0
+    return total_sub, rata_ha, total_modal
+
+def hitung_diskon_expired(barang, id_barang=None):
+    hari_ini = datetime.now().date()
     tanggal_str = barang.get("expired", "")
 
+    harga_normal = ambil_harga_jual_fifo(id_barang, barang) if id_barang else ambil_harga_jual(barang)
+
     try:
-        tanggal_expired = datetime.strptime(
-            tanggal_str, "%d-%m-%Y"
-        ).date()
+        tanggal_expired = datetime.strptime(tanggal_str, "%d-%m-%Y").date()
     except ValueError:
-        return 0, 0, ambil_harga_jual(barang)
+        return 0, 0, harga_normal
 
     sisa_hari = (tanggal_expired - hari_ini).days
-
-    harga_normal = ambil_harga_jual(barang)
 
     if sisa_hari <= 0:
         diskon = 0
@@ -2526,22 +2616,6 @@ def hitung_diskon_expired(barang):
     harga_akhir = harga_normal - potongan
 
     return sisa_hari, potongan, harga_akhir
-
-def migrasi_harga_barang():
-    for barang in data_barang["barang"].values():
-
-        harga_lama = barang.get("harga", 0)
-
-        barang.setdefault("harga_pabrik", harga_lama)
-        barang.setdefault("harga_jual", harga_lama)
-        barang.setdefault("status", "Aktif")
-
-        barang["harga"] = barang["harga_jual"]
-
-        barang["laba_per_barang"] = hitung_laba(
-            barang["harga_pabrik"],
-            barang["harga_jual"]
-        )
 # ==========================================
 # PERHITUNGAN PPN
 # ==========================================
@@ -2561,17 +2635,21 @@ def tampil_keranjang(keranjang):
 
     for id_barang, jumlah in keranjang.items():
         barang = data_barang["barang"][id_barang]
-        sisa_hari, potongan, harga_akhir = hitung_diskon_expired(barang)
-        subtotal = jumlah * harga_akhir
+        sisa_hari, _, _ = hitung_diskon_expired(barang, id_barang)
+        diskon_persen = 4 if (1 <= sisa_hari <= 5) else 0
+
+        harga_awal_fifo = ambil_harga_jual_fifo(id_barang, barang)
+        subtotal, harga_akhir_rata, _ = hitung_fifo_qty(id_barang, barang, jumlah, diskon_persen)
+        potongan = harga_awal_fifo - harga_akhir_rata if diskon_persen > 0 else 0
         total += subtotal
 
         print(f"\nNama Barang : {barang['nama_barang']}")
         print(f"Jumlah      : {jumlah}")
-        print(f"Harga Awal  : {rupiah(ambil_harga_jual(barang))}")
+        print(f"Harga Awal  : {rupiah(harga_awal_fifo)}")
         if potongan > 0:
             print("Diskon      : 4%")
             print(f"Potongan    : {rupiah(potongan)}")
-        print(f"Harga Akhir : {rupiah(harga_akhir)}")
+        print(f"Harga Akhir : {rupiah(harga_akhir_rata)}")
         print(f"Subtotal    : {rupiah(subtotal)}")
 
     print("-" * 40)
@@ -2929,39 +3007,46 @@ def transaksi_penjualan(kasir):
             print("⚠️[ERROR] Pilihan tidak valid.")
 
     baru = copy.deepcopy(data_barang)
+    semua_batch_fifo = baca_semua_batch_fifo()
     daftar_item = []
+
     for id_barang, jumlah in keranjang.items():
         barang = baru["barang"][id_barang]
         if jumlah > barang["stok"]:
             print("⚠️[ERROR] Stok berubah; transaksi tidak dapat diselesaikan.")
             return
+
+        sisa_hari, _, _ = hitung_diskon_expired(barang)
+        diskon_persen = 4 if (1 <= sisa_hari <= 5) else 0
+        harga_normal = ambil_harga_jual_fifo(id_barang, barang)
+
+        subtotal, harga_akhir, total_modal_fifo = hitung_fifo_qty(id_barang, barang, jumlah, diskon_persen)
+        potongan = harga_normal - harga_akhir if diskon_persen > 0 else 0
+        modal_rata = round(total_modal_fifo / jumlah) if jumlah > 0 else ambil_harga_pabrik(barang)
+
+        # Potong stok dari batch FIFO paling lama
+        sisa_potong = jumlah
+        for b in semua_batch_fifo:
+            if sisa_potong <= 0:
+                break
+            if b["kode"].casefold() == id_barang.casefold() and b["sisa"] > 0:
+                potong = min(sisa_potong, b["sisa"])
+                b["sisa"] -= potong
+                sisa_potong -= potong
+
         barang["stok"] -= jumlah
-        sisa_hari, potongan, harga_akhir = hitung_diskon_expired(barang)
-        harga_normal = ambil_harga_jual(barang)
-        subtotal = jumlah * harga_akhir
-        # ✅ HITUNG LABA KOTOR DENGAN KONSEP FIFO (STOK LAMA TERJUAL LEBIH DULU):
-        stok_lama_tersisa = int(barang.get("stok_lama_fifo", 0))
-        harga_pabrik_lama = int(barang.get("harga_pabrik_lama", ambil_harga_pabrik(barang)))
-        harga_pabrik_baru = int(ambil_harga_pabrik(barang))
-
-        jumlah_dari_stok_lama = min(jumlah, stok_lama_tersisa)
-        jumlah_dari_stok_baru = jumlah - jumlah_dari_stok_lama
-        total_modal_fifo = (jumlah_dari_stok_lama * harga_pabrik_lama) + (jumlah_dari_stok_baru * harga_pabrik_baru)
-
-        if stok_lama_tersisa > 0:
-            barang["stok_lama_fifo"] = max(0, stok_lama_tersisa - jumlah_dari_stok_lama)
 
         daftar_item.append({
             "id_barang": id_barang,
             "nama_barang": barang["nama_barang"],
             "jumlah": jumlah,
             "harga_normal": harga_normal,
-            "harga_pabrik": harga_pabrik_baru,
-            "diskon_persen": 4 if potongan > 0 else 0,
+            "harga_pabrik": modal_rata,
+            "diskon_persen": diskon_persen,
             "potongan": potongan,
             "harga": harga_akhir,
             "subtotal": subtotal,
-            "laba_kotor": subtotal - total_modal_fifo  # <--- BERUBAH (Menggunakan modal FIFO)
+            "laba_kotor": subtotal - total_modal_fifo
         })
 
     data_transaksi = {
@@ -2971,12 +3056,10 @@ def transaksi_penjualan(kasir):
         "kasir_nama": kasir[1]["nama"],
         "kasir_username": kasir[1]["username"],
         "item": daftar_item,
-
         "subtotal": subtotal_transaksi,
         "ppn": ppn,
         "tarif_ppn": TARIF_PPN,
         "total": total,
-
         "metode": metode,
         "bayar": bayar,
         "kembalian": kembalian
@@ -2988,13 +3071,14 @@ def transaksi_penjualan(kasir):
         print("⚠️[ERROR] Transaksi gagal disimpan. Stok belum dikurangi.")
         return
 
+    simpan_semua_batch_fifo(semua_batch_fifo)
     data_barang.clear()
     data_barang.update(baru)
 
     for item in daftar_item:
-                barang = data_barang["barang"][item["id_barang"]]
-                if barang["stok"] <= barang.get("stok_min", 5):
-                    print(f"⚠️[PERINGATAN STOK] '{barang['nama_barang']}' tersisa {barang['stok']} (batas minimum: {barang.get('stok_min', 5)})!")
+        barang = data_barang["barang"][item["id_barang"]]
+        if barang["stok"] <= barang.get("stok_min", 5):
+            print(f"⚠️[PERINGATAN STOK] '{barang['nama_barang']}' tersisa {barang['stok']} (batas minimum: {barang.get('stok_min', 5)})!")
 
     print("\n[SUKSES] Pembayaran berhasil dan stok otomatis berkurang.")
     cetak_struk(data_transaksi)
