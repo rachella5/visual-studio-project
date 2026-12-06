@@ -2086,6 +2086,30 @@ def catat_barang_keluar_otomatis(id_barang, jumlah, alasan, keterangan, petugas)
     })
     catat_log("gudang", f"BARANG KELUAR {id_keluar} {id_barang} -{jumlah} ({alasan}: {keterangan})", petugas)
 
+def catat_pengganti_pabrik_otomatis(id_barang, jumlah, keterangan, petugas):
+    barang = data_barang["barang"].get(id_barang)
+    if not barang:
+        return
+    stok_sebelum = int(barang["stok"])
+    stok_sesudah = stok_sebelum + jumlah
+    barang["stok"] = stok_sesudah
+
+    id_masuk = buat_id_file_otomatis(FILE_MASUK, "MASUK")
+    tanggal_iso = datetime.now().strftime("%Y-%m-%d")
+    baris_masuk = f"{id_masuk}|{tanggal_iso}|{id_barang}|{jumlah}|Pengganti Retur Pabrik ({keterangan})|{petugas}\n"
+    with FILE_MASUK.open("a", encoding="utf-8") as file_masuk:
+        file_masuk.write(baris_masuk)
+
+    list_riwayat_stok.append({
+        "id_barang": id_barang,
+        "nama_barang": barang["nama_barang"],
+        "jenis": f"Ganti Pabrik ({id_masuk})",
+        "jumlah": jumlah,
+        "stok_sebelum": stok_sebelum,
+        "stok_sesudah": stok_sesudah
+    })
+    catat_log("gudang", f"PENGGANTI PABRIK {id_masuk} {id_barang} +{jumlah} ({keterangan})", petugas)
+
 def catat_barang_keluar(id_login):
     print("\n=== CATAT BARANG KELUAR (NON-PENJUALAN / KLAIM PABRIK) ===")
     if not data_barang["barang"]:
@@ -3081,6 +3105,7 @@ def retur_penjualan(id_login):
     keterangan_tambahan = input_wajib("Alasan retur dari pembeli: ")
     alasan_retur = f"{kategori_kerusakan} - {keterangan_tambahan}"
 
+    
     if jenis_retur == "2":
         total_refund = transaksi["total"]
         if not konfirmasi_default(
@@ -3109,6 +3134,9 @@ def retur_penjualan(id_login):
                 catat_barang_keluar_otomatis(
                     id_barang, jumlah, "RETUR",
                     f"Dikembalikan ke pabrik untuk ganti produk ({nomor})", petugas
+                )
+                catat_pengganti_pabrik_otomatis(
+                    id_barang, jumlah, nomor, petugas
                 )
 
         data_barang["transaksi"].remove(transaksi)
@@ -3164,6 +3192,9 @@ def retur_penjualan(id_login):
             catat_barang_keluar_otomatis(
                 id_barang_retur, qty_retur, "RETUR",
                 f"Dikembalikan ke pabrik untuk ganti produk ({nomor})", petugas
+            )
+            catat_pengganti_pabrik_otomatis(
+                id_barang_retur, qty_retur, nomor, petugas
             )
 
         if qty_retur == maks_qty:
